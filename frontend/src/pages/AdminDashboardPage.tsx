@@ -910,9 +910,11 @@ export const AdminDashboardPage: React.FC = () => {
 
   // Sincronización en tiempo real vía SSE + Polling de respaldo espaciado
   useEffect(() => {
-    // Carga inicial: catálogos estáticos (1 sola vez) + datos operativos
-    void loadCatalogs();
-    void loadDashboardData(false);
+    // Carga inicial: catálogos estáticos (1 sola vez) + datos operativos diferidos a microtarea para evitar setState síncrono
+    void Promise.resolve().then(() => {
+      void loadCatalogs();
+      void loadDashboardData(false);
+    });
 
     let es: EventSource | null = null;
     let fallbackInterval: ReturnType<typeof setInterval> | null = null;
