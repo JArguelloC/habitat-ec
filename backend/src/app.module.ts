@@ -4,6 +4,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
+import { isBackgroundCronsEnabled } from './common/config/runtime-flags.js';
 import { B2bThrottlerGuard } from './b2b/guards/b2b-throttler.guard.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
@@ -21,7 +22,7 @@ import { RealtimeModule } from './realtime/realtime.module.js';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    ScheduleModule.forRoot(),
+    ...(isBackgroundCronsEnabled() ? [ScheduleModule.forRoot()] : []),
     // Rate Limiting global contra inundación de peticiones y DoS (60 req/min por IP)
     ThrottlerModule.forRoot([
       {

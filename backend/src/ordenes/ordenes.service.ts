@@ -13,10 +13,12 @@ import * as crypto from 'node:crypto';
 import { OrderPreviewDto } from './dto/order-preview.dto.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
 import { BookingStockSyncService } from '../b2b/booking-stock-sync.service.js';
+import { isBackgroundCronsEnabled } from '../common/config/runtime-flags.js';
 
 @Injectable()
 export class OrdenesService implements OnModuleInit {
   private readonly logger = new Logger(OrdenesService.name);
+  private lastLazyHoldPurgeAt = 0;
 
   constructor(
     private readonly dataSource: DataSource,
@@ -207,12 +209,21 @@ export class OrdenesService implements OnModuleInit {
   }
 
   /**
-   * Cron Job cada 2 minutos:
+   * Cron Job cada 2 minutos (solo activo si ENABLE_BG_CRONS=true):
    * Restablece el stock en 'calendario_inventario' para cualquier Hold
    * que haya superado los 15 minutos de TTL sin concretarse en orden.
    */
   @Cron('*/2 * * * *')
   async liberarHoldsExpiradosCron() {
+    if (!isBackgroundCronsEnabled()) return;
+    await this.purgarHoldsExpirados();
+  }
+
+  /**
+   * Purga bajo demanda (throttled cada 2 min) cuando los Crons 24/7 están apagados,
+   * evitando despertar a Neon Serverless cuando no hay tráfico de usuarios.
+   */
+  async purgarHoldsExpirados(): Promise<void> {
     try {
       const sql = `
         WITH holds_expirados AS (
@@ -243,6 +254,13 @@ export class OrdenesService implements OnModuleInit {
   }
 
   async obtenerCalendario(productoId: string, inicio?: string, fin?: string) {
+    if (
+      !isBackgroundCronsEnabled() &&
+      Date.now() - this.lastLazyHoldPurgeAt > 120_000
+    ) {
+      this.lastLazyHoldPurgeAt = Date.now();
+      await this.purgarHoldsExpirados();
+    }
     let query = `
       SELECT producto_id AS "productoId",
              fecha,

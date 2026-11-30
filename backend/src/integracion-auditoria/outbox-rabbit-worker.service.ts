@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
 import * as amqp from 'amqplib';
 import { DEFAULT_RABBITMQ_URL } from '../b2b/booking-stock-sync.service.js';
+import { isBackgroundCronsEnabled } from '../common/config/runtime-flags.js';
 
 /**
  * Worker Asíncrono del Transactional Outbox conectado a RabbitMQ (CloudAMQP)
@@ -16,6 +17,11 @@ export class OutboxRabbitWorkerService {
   constructor(private readonly dataSource: DataSource) {}
 
   @Cron('*/45 * * * * *')
+  async pollAndPublishOutboxEventsCron(): Promise<void> {
+    if (!isBackgroundCronsEnabled()) return;
+    await this.pollAndPublishOutboxEvents();
+  }
+
   async pollAndPublishOutboxEvents(): Promise<void> {
     if (this.isProcessing) return;
     this.isProcessing = true;

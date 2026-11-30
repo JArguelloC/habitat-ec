@@ -5,10 +5,13 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { SoaPaymentsController } from './soa-payments.controller.js';
 import { OutboxWorkerService } from './outbox-worker.service.js';
 
+const isBgCronsEnabled =
+  (process.env.ENABLE_BG_CRONS || '').trim().toLowerCase() === 'true';
+
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    ScheduleModule.forRoot(),
+    ...(isBgCronsEnabled ? [ScheduleModule.forRoot()] : []),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

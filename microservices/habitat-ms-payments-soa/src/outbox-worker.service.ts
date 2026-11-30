@@ -14,6 +14,13 @@ export class OutboxWorkerService {
   constructor(private readonly dataSource: DataSource) {}
 
   @Cron('*/30 * * * * *')
+  async scheduledOutboxCron(): Promise<void> {
+    if ((process.env.ENABLE_BG_CRONS || '').trim().toLowerCase() !== 'true') {
+      return;
+    }
+    await this.processOutboxQueue();
+  }
+
   async processOutboxQueue(): Promise<void> {
     if (this.busy) return;
     this.busy = true;
