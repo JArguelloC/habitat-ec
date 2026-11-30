@@ -6,6 +6,7 @@ import {
   Param,
   Query,
   Headers,
+  Req,
   Res,
   UseGuards,
   HttpCode,
@@ -18,8 +19,9 @@ import {
   ApiHeader,
   ApiBearerAuth,
 } from '@nestjs/swagger';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import * as crypto from 'node:crypto';
+import { applyHateoasToExpressResponse } from '../common/hateoas/hateoas-links.builder.js';
 import { B2bService } from './b2b.service.js';
 import { CancelOrderRequestDto } from './dto/cancel-order-request.dto.js';
 import { B2bAuthGuard } from './guards/b2b-auth.guard.js';
@@ -131,6 +133,7 @@ export class B2bAlojamientosController {
     @Query() query: Record<string, any> = {},
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Headers('x-correlation-id') correlationId: string | undefined,
+    @Req() req: Request,
     @Res() res: Response,
   ) {
     const merged = { ...query, ...body };
@@ -148,7 +151,13 @@ export class B2bAlojamientosController {
 
     if (result.replayed) {
       res.setHeader('Idempotent-Replayed', 'true');
-      return res.status(HttpStatus.OK).json(result.body);
+      const payload = applyHateoasToExpressResponse(
+        result.body,
+        req.originalUrl || req.url,
+        req.method,
+        (name, value) => res.setHeader(name, value),
+      );
+      return res.status(HttpStatus.OK).json(payload);
     }
 
     if (result.statusCode === 409 && result.problemJson) {
@@ -165,7 +174,13 @@ export class B2bAlojamientosController {
         .send(JSON.stringify(result.problemJson));
     }
 
-    return res.status(HttpStatus.CREATED).json(result.body);
+    const payload = applyHateoasToExpressResponse(
+      result.body,
+      req.originalUrl || req.url,
+      req.method,
+      (name, value) => res.setHeader(name, value),
+    );
+    return res.status(HttpStatus.CREATED).json(payload);
   }
 
   @Get('orders')
@@ -212,6 +227,7 @@ export class B2bAlojamientosController {
   })
   async cancelOrder(
     @Param('orderId') orderId: string,
+    @Req() req: Request,
     @Res() res: Response,
     @Body() body?: CancelOrderRequestDto,
     @Headers('idempotency-key') idempotencyKey?: string,
@@ -250,7 +266,13 @@ export class B2bAlojamientosController {
       res.setHeader('Idempotent-Replayed', 'true');
     }
 
-    return res.status(HttpStatus.OK).json(result.body);
+    const payload = applyHateoasToExpressResponse(
+      result.body,
+      req.originalUrl || req.url,
+      req.method,
+      (name, value) => res.setHeader(name, value),
+    );
+    return res.status(HttpStatus.OK).json(payload);
   }
 
   @Post('orders/:orderId/checkin')

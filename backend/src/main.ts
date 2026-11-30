@@ -5,6 +5,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { CorrelationIdInterceptor } from './common/interceptors/correlation-id.interceptor.js';
+import { HateoasInterceptor } from './common/hateoas/hateoas.interceptor.js';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter.js';
 
 // Zona horaria oficial de negocio: UTC-5 Guayaquil (Ecuador)
@@ -46,8 +47,11 @@ async function bootstrap() {
     defaultVersion: '1',
   });
 
-  // Interceptor global de trazabilidad (Correlation ID)
-  app.useGlobalInterceptors(new CorrelationIdInterceptor());
+  // Interceptores globales: Correlation ID + HATEOAS Nivel 3 (RFC 8288 + _links)
+  app.useGlobalInterceptors(
+    new CorrelationIdInterceptor(),
+    new HateoasInterceptor(),
+  );
 
   // Filtro global estandarizado de excepciones (Mapeo de Stored Procedures y Postgres)
   app.useGlobalFilters(new GlobalExceptionFilter());
@@ -110,6 +114,8 @@ async function bootstrap() {
       'X-Correlation-Id',
       'x-correlation-id',
       'X-Correlation-ID',
+      'Link',
+      'link',
     ],
   });
 

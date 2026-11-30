@@ -26,6 +26,12 @@ export class GatewayController {
       vertical: 'ALOJAMIENTOS',
       paradigms: ['REST', 'GraphQL', 'gRPC', 'SOA', 'EDA_RABBITMQ'],
       timestamp: new Date().toISOString(),
+      _links: {
+        self: { href: '/api/v2/alojamientos/health', method: 'GET' },
+        alojamientos: { href: '/api/v2/alojamientos', method: 'GET' },
+        orders: { href: '/api/v2/orders/create', method: 'POST' },
+        clientes: { href: '/api/v2/clientes', method: 'GET' },
+      },
     };
   }
 

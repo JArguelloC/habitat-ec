@@ -17,7 +17,12 @@ async function bootstrap() {
       'Idempotency-Key',
       'X-Correlation-ID',
     ],
-    exposedHeaders: ['Idempotency-Key', 'Idempotent-Replayed', 'X-Correlation-ID'],
+    exposedHeaders: [
+      'Idempotency-Key',
+      'Idempotent-Replayed',
+      'X-Correlation-ID',
+      'Link',
+    ],
   });
 
   const port = process.env.PORT || 3000;

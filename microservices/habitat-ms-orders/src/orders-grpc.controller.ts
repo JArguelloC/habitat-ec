@@ -21,6 +21,10 @@ export class OrdersGrpcController {
       nodo_id: process.env.NODE_ID || 'NODE_ALO_HAB',
       vertical: 'ALOJAMIENTOS',
       timestamp: new Date().toISOString(),
+      _links: {
+        self: { href: '/api/v2/alojamientos/health', method: 'GET' },
+        create_order: { href: '/api/v2/orders/create', method: 'POST' },
+      },
     };
   }
 

@@ -19,6 +19,19 @@ export class SoaPaymentsController {
     private readonly outboxWorker: OutboxWorkerService,
   ) {}
 
+  private buildClienteLinks(email?: string, identificacion?: string | null) {
+    const query = email
+      ? `?email=${encodeURIComponent(email)}`
+      : identificacion
+        ? `?identificacion=${encodeURIComponent(identificacion)}`
+        : '';
+    return {
+      self: { href: `/api/v2/clientes${query}`, method: 'GET' },
+      crear_cliente: { href: '/api/v2/clientes', method: 'POST' },
+      crear_orden: { href: '/api/v2/orders/create', method: 'POST' },
+    };
+  }
+
   @Get('api/v2/alojamientos/health')
   async health() {
     const t0 = Date.now();
@@ -33,6 +46,15 @@ export class SoaPaymentsController {
       nodo_id: process.env.NODE_ID || 'NODE_ALO_HAB',
       vertical: 'ALOJAMIENTOS',
       timestamp: new Date().toISOString(),
+      _links: {
+        self: { href: '/api/v2/alojamientos/health', method: 'GET' },
+        settlement_policy: {
+          href: '/soa/contract/settlement-policy',
+          method: 'GET',
+        },
+        clientes: { href: '/api/v2/clientes', method: 'GET' },
+        outbox_dispatch: { href: '/soa/outbox/dispatch', method: 'POST' },
+      },
     };
   }
 
@@ -50,6 +72,11 @@ export class SoaPaymentsController {
         broker: 'CloudAMQP RabbitMQ',
         exchange: 'booking.events',
         pattern: 'Transactional Outbox Pattern',
+      },
+      _links: {
+        self: { href: '/soa/contract/settlement-policy', method: 'GET' },
+        outbox_dispatch: { href: '/soa/outbox/dispatch', method: 'POST' },
+        health: { href: '/api/v2/alojamientos/health', method: 'GET' },
       },
     };
   }
@@ -83,6 +110,7 @@ export class SoaPaymentsController {
       email: u.correo,
       identificacion: u.identificacion,
       telefono: u.telefono,
+      _links: this.buildClienteLinks(u.correo, u.identificacion),
     };
   }
 
@@ -118,6 +146,10 @@ export class SoaPaymentsController {
         nombre: `${existing[0].nombre} ${existing[0].apellido}`.trim(),
         email: existing[0].correo,
         identificacion: cleanId || existing[0].identificacion,
+        _links: this.buildClienteLinks(
+          existing[0].correo,
+          cleanId || existing[0].identificacion,
+        ),
       };
     }
 
@@ -141,13 +173,28 @@ export class SoaPaymentsController {
       nombre: `${created[0].nombre} ${created[0].apellido}`.trim(),
       email: created[0].correo,
       identificacion: created[0].identificacion,
+      _links: this.buildClienteLinks(
+        created[0].correo,
+        created[0].identificacion,
+      ),
     };
   }
 
   @Post('soa/outbox/dispatch')
   async triggerOutboxDispatch() {
     await this.outboxWorker.processOutboxQueue();
-    return { status: 'DISPATCHED', timestamp: new Date().toISOString() };
+    return {
+      status: 'DISPATCHED',
+      timestamp: new Date().toISOString(),
+      _links: {
+        self: { href: '/soa/outbox/dispatch', method: 'POST' },
+        settlement_policy: {
+          href: '/soa/contract/settlement-policy',
+          method: 'GET',
+        },
+        health: { href: '/api/v2/alojamientos/health', method: 'GET' },
+      },
+    };
   }
 }
 

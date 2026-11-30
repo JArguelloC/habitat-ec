@@ -97,6 +97,10 @@ export class EsbOrchestratorService {
     if (contentType) {
       responseHeaders['Content-Type'] = contentType;
     }
+    const linkHeader = response.headers.get('link');
+    if (linkHeader) {
+      responseHeaders['Link'] = linkHeader;
+    }
 
     let data: unknown = null;
     try {

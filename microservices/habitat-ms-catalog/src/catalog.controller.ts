@@ -19,6 +19,11 @@ export class CatalogController {
       nodo_id: process.env.NODE_ID || 'NODE_ALO_HAB',
       vertical: 'ALOJAMIENTOS',
       timestamp: new Date().toISOString(),
+      _links: {
+        self: { href: '/api/v2/alojamientos/health', method: 'GET' },
+        alojamientos: { href: '/api/v2/alojamientos', method: 'GET' },
+        graphql: { href: '/graphql', method: 'POST' },
+      },
     };
   }
 
@@ -74,7 +79,36 @@ export class CatalogController {
        ORDER BY a.alojamiento_id ASC;`,
       params,
     );
-    return { total: items.length, moneda: 'USD', items };
+    const enrichedItems = items.map((item: Record<string, unknown>) => {
+      const id = String(item.alojamientoId ?? '');
+      return {
+        ...item,
+        _links: {
+          self: { href: `/api/v2/alojamientos/${id}`, method: 'GET' },
+          habitaciones: {
+            href: `/api/v2/alojamientos/${id}/habitaciones`,
+            method: 'GET',
+          },
+          availability: {
+            href: `/api/v2/alojamientos/${id}/availability`,
+            method: 'GET',
+          },
+        },
+      };
+    });
+    return {
+      total: enrichedItems.length,
+      moneda: 'USD',
+      items: enrichedItems,
+      _links: {
+        self: { href: '/api/v2/alojamientos', method: 'GET' },
+        search: { href: '/api/v2/alojamientos/search', method: 'POST' },
+        availability: {
+          href: '/api/v2/alojamientos/availability',
+          method: 'POST',
+        },
+      },
+    };
   }
 }
 
