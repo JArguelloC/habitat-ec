@@ -254,7 +254,7 @@ export function normalizarServicioItem(raw: Json): ServicioItem {
     cuposDisponibles: cupos !== null ? Math.round(cupos) : null,
     proveedor,
     ciudad: primerTexto(raw, ['ciudad', 'city']),
-    tipoNombre: primerTexto(raw, ['tipoNombre', 'tipo_nombre', 'tipo_alojamiento']),
+    tipoNombre: primerTexto(raw, ['tipoNombre', 'tipo_nombre', 'tipo_alojamiento', 'tipo']),
     calificacionPromedio: calificacion,
     totalResenas: resenas !== null ? Math.round(resenas) : null,
     maxAdultos: maxAdultos !== null ? Math.round(maxAdultos) : null,

@@ -8,6 +8,11 @@ import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import * as amqp from 'amqplib';
 import { DEFAULT_B2B_API_KEY } from './guards/b2b-auth.guard.js';
+import {
+  CircuitBreaker,
+  CircuitOpenError,
+  RetryableTransientError,
+} from '../common/resilience/circuit-breaker.js';
 
 export const DEFAULT_RABBITMQ_URL =
   'amqps://qkvqjvku:ATBxToI1JvR6YbRBIIAnATa5mnjdIqz_@shark.rmq.cloudamqp.com/qkvqjvku';
@@ -35,6 +40,20 @@ export class BookingStockSyncService implements OnModuleInit, OnModuleDestroy {
   private connection: amqp.ChannelModel | null = null;
   private channel: amqp.Channel | null = null;
   private connectingPromise: Promise<amqp.Channel | null> | null = null;
+  private readonly stockCircuitBreaker = new CircuitBreaker({
+    name: 'BookingStockRest',
+    failureThreshold: 3,
+    resetTimeoutMs: 30_000,
+    maxRetries: 1,
+    baseDelayMs: 150,
+  });
+  private readonly checkinCircuitBreaker = new CircuitBreaker({
+    name: 'BookingCheckinRest',
+    failureThreshold: 3,
+    resetTimeoutMs: 30_000,
+    maxRetries: 1,
+    baseDelayMs: 200,
+  });
 
   constructor(
     private readonly configService: ConfigService,
@@ -265,23 +284,35 @@ export class BookingStockSyncService implements OnModuleInit, OnModuleDestroy {
         }
       })(),
 
-      // Canal 2: Push HTTP REST a Booking Core API (timeout 2.5s no bloqueante)
+      // Canal 2: Push HTTP REST a Booking Core API (protegido por Circuit Breaker + backoff)
       (async (): Promise<boolean> => {
         try {
-          const response = await fetch(restUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-API-Key': apiKey,
-            },
-            body: JSON.stringify(restPayload),
-            signal: AbortSignal.timeout(2500),
+          return await this.stockCircuitBreaker.execute(async () => {
+            const response = await fetch(restUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-API-Key': apiKey,
+              },
+              body: JSON.stringify(restPayload),
+              signal: AbortSignal.timeout(2500),
+            });
+            if (response.status >= 500 || response.status === 429) {
+              throw new RetryableTransientError(
+                `Booking REST respondió HTTP ${response.status}`,
+                response.status,
+              );
+            }
+            return response.ok;
           });
-          return response.ok;
         } catch (err) {
-          this.logger.debug(
-            `[Booking REST] Push de stock (${params.item_id} @ ${params.date}) completado con aviso: ${err instanceof Error ? err.message : String(err)}`,
-          );
+          if (err instanceof CircuitOpenError) {
+            this.logger.warn(err.message);
+          } else {
+            this.logger.debug(
+              `[Booking REST] Push de stock (${params.item_id} @ ${params.date}) completado con aviso: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          }
           return false;
         }
       })(),
@@ -436,14 +467,23 @@ export class BookingStockSyncService implements OnModuleInit, OnModuleDestroy {
     try {
       for (const endpoint of candidateEndpoints) {
         endpointUsed = endpoint;
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-API-Key': apiKey,
-          },
-          body: JSON.stringify(bookingPayload),
-          signal: AbortSignal.timeout(4000),
+        const response = await this.checkinCircuitBreaker.execute(async () => {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-API-Key': apiKey,
+            },
+            body: JSON.stringify(bookingPayload),
+            signal: AbortSignal.timeout(4000),
+          });
+          if (res.status >= 500 || res.status === 429) {
+            throw new RetryableTransientError(
+              `Booking Check-in respondió HTTP ${res.status}`,
+              res.status,
+            );
+          }
+          return res;
         });
         lastResponse = response;
 

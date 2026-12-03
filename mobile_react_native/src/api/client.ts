@@ -63,8 +63,38 @@ export function mensajeDeError(e: unknown): string {
   return 'No se pudo conectar con el servidor. Revisa tu conexión.';
 }
 
-/** Catálogo público de alojamientos. Lanza el error para que la pantalla muestre Reintentar. */
+const MOBILE_CATALOG_GRAPHQL_QUERY = `
+  query MobileCatalogoCompacto {
+    alojamientos {
+      alojamientoId
+      titulo
+      ciudad
+      tipo
+      calificacionPromedio
+      totalResenas
+      precioBaseNoche
+      moneda
+      portadaUrl
+    }
+  }
+`;
+
+/**
+ * Catálogo público vía BFF GraphQL (sin over-fetching en red móvil),
+ * con fallback automático a REST GET /alojamientos.
+ */
 export async function getCatalogo(): Promise<ServicioItem[]> {
+  try {
+    const { data } = await apiClient.post<{
+      data?: { alojamientos?: unknown[] };
+    }>('/graphql', { query: MOBILE_CATALOG_GRAPHQL_QUERY });
+    const gqlList = data?.data?.alojamientos;
+    if (Array.isArray(gqlList) && gqlList.length > 0) {
+      return extraerLista(gqlList).map(normalizarServicioItem);
+    }
+  } catch {
+    // Fallback elegante hacia REST /alojamientos si GraphQL no responde
+  }
   const { data } = await apiClient.get<unknown>('/alojamientos');
   return extraerLista(data).map(normalizarServicioItem);
 }

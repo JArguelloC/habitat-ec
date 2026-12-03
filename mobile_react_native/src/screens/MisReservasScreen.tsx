@@ -15,6 +15,10 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { COLORS } from '../config';
 import { cancelarReserva, getMisReservas, mensajeDeError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import {
+  loadOfflineReservations,
+  saveOfflineReservations,
+} from '../storage/offlineReservationsCache';
 import { formatearPolitica, puedeCancelar, ReservaHistorial } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
@@ -39,6 +43,7 @@ export default function MisReservasScreen({ navigation }: Props) {
   const [cargando, setCargando] = useState(true);
   const [refrescando, setRefrescando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [offlineSavedAt, setOfflineSavedAt] = useState<string | null>(null);
   const [cancelandoId, setCancelandoId] = useState<string | null>(null);
 
   // Evita rebote de estado si un sondeo previo llega después de cancelar (§6.C)
@@ -46,8 +51,9 @@ export default function MisReservasScreen({ navigation }: Props) {
 
   const cargar = useCallback(
     async (silencioso = false) => {
-      if (!token) {
+      if (!token || !usuario) {
         setReservas([]);
+        setOfflineSavedAt(null);
         setCargando(false);
         return;
       }
@@ -56,9 +62,18 @@ export default function MisReservasScreen({ navigation }: Props) {
         const lista = await getMisReservas();
         if (miEpoch !== epochRef.current) return; // respuesta obsoleta descartada
         setReservas(lista);
+        setOfflineSavedAt(null);
         setError(null);
+        await saveOfflineReservations(usuario.usuarioId, lista);
       } catch (e) {
-        if (!silencioso && miEpoch === epochRef.current) {
+        if (miEpoch !== epochRef.current) return;
+        const cached = await loadOfflineReservations(usuario.usuarioId);
+        if (miEpoch !== epochRef.current) return;
+        if (cached && cached.reservas.length > 0) {
+          setReservas(cached.reservas);
+          setOfflineSavedAt(cached.savedAt);
+          setError(null);
+        } else if (!silencioso) {
           setError(mensajeDeError(e));
         }
       } finally {
@@ -67,7 +82,7 @@ export default function MisReservasScreen({ navigation }: Props) {
         }
       }
     },
-    [token],
+    [token, usuario],
   );
 
   useEffect(() => {
@@ -161,6 +176,14 @@ export default function MisReservasScreen({ navigation }: Props) {
           <Text style={styles.logoutText}>Salir</Text>
         </Pressable>
       </View>
+
+      {offlineSavedAt ? (
+        <View style={styles.offlineBanner}>
+          <Text style={styles.offlineBannerText}>
+            Modo sin conexión · Mostrando vouchers guardados ({offlineSavedAt.slice(0, 16).replace('T', ' ')})
+          </Text>
+        </View>
+      ) : null}
 
       <FlatList
         data={reservas}
@@ -300,6 +323,14 @@ const styles = StyleSheet.create({
   },
   userText: { fontSize: 12, color: COLORS.textMuted, flex: 1, paddingRight: 10 },
   logoutText: { fontSize: 13, fontWeight: '700', color: COLORS.danger },
+  offlineBanner: {
+    backgroundColor: COLORS.warningBg,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.warning,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  offlineBannerText: { fontSize: 12, fontWeight: '700', color: COLORS.warning },
   card: {
     backgroundColor: COLORS.surface,
     borderRadius: 12,

@@ -1,5 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'node:crypto';
+import {
+  GatewayCircuitBreaker,
+  TransientGatewayError,
+} from './circuit-breaker.js';
 
 /**
  * Orquestador ESB (Enterprise Service Bus) y Aggregator Pattern
@@ -11,6 +15,11 @@ import * as crypto from 'node:crypto';
 @Injectable()
 export class EsbOrchestratorService {
   private readonly logger = new Logger(EsbOrchestratorService.name);
+  private readonly breakers = {
+    CATALOG: new GatewayCircuitBreaker('MS_CATALOG'),
+    ORDERS: new GatewayCircuitBreaker('MS_ORDERS'),
+    PAYMENTS_SOA: new GatewayCircuitBreaker('MS_PAYMENTS_SOA'),
+  };
 
   private getCatalogUrl(): string {
     return (
@@ -76,15 +85,32 @@ export class EsbOrchestratorService {
       `[ESB Router] ${params.method} ${params.path} -> ${params.targetService} (cid=${correlationId})`,
     );
 
-    const response = await fetch(targetUrl, {
-      method: params.method,
-      headers: outgoingHeaders,
-      body:
-        params.method !== 'GET' && params.method !== 'HEAD' && params.body
-          ? JSON.stringify(params.body)
-          : undefined,
-      signal: AbortSignal.timeout(8000),
-    });
+    const canRetryIdempotent =
+      params.method.toUpperCase() === 'GET' ||
+      Boolean(outgoingHeaders['Idempotency-Key']);
+    const breaker = this.breakers[params.targetService];
+
+    const response = await breaker.execute(
+      async () => {
+        const res = await fetch(targetUrl, {
+          method: params.method,
+          headers: outgoingHeaders,
+          body:
+            params.method !== 'GET' && params.method !== 'HEAD' && params.body
+              ? JSON.stringify(params.body)
+              : undefined,
+          signal: AbortSignal.timeout(8000),
+        });
+        if (res.status >= 500) {
+          throw new TransientGatewayError(
+            `Upstream ${params.targetService} respondió HTTP ${res.status}`,
+            res.status,
+          );
+        }
+        return res;
+      },
+      canRetryIdempotent ? 1 : 0,
+    );
 
     const responseHeaders: Record<string, string> = {
       'X-Correlation-ID': String(correlationId),
