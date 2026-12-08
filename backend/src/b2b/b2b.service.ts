@@ -68,6 +68,8 @@ export function extractRoomsCount(d: Record<string, any>): number {
     d?.occupants ||
     {};
   const val =
+    d?.cantidadHabitaciones ??
+    d?.cantidad_habitaciones ??
     d?.number_of_rooms ??
     d?.numberOfRooms ??
     d?.num_cuartos ??
@@ -535,9 +537,18 @@ export class B2bService implements OnModuleInit {
     const noches = Math.max(1, explicitNights > 0 ? explicitNights : diffDays);
 
     if (noches > 90) {
-      throw new BadRequestException(
-        `La estancia solicitada (${noches} noches) excede el máximo permitido de 90 noches.`,
-      );
+      throw new BadRequestException({
+        statusCode: 400,
+        error: 'Bad Request',
+        code: 'VALIDATION_FAILED',
+        message: `La estancia solicitada (${noches} noches) excede el máximo permitido de 90 noches.`,
+        invalidParams: [
+          {
+            name: 'fechaFin',
+            reason: `La estancia solicitada (${noches} noches) excede el máximo permitido de 90 noches.`,
+          },
+        ],
+      });
     }
 
     return { checkIn, checkOut, noches };
@@ -1142,6 +1153,8 @@ export class B2bService implements OnModuleInit {
     let productoId = String(
       dto.productoId ||
         dto.producto_id ||
+        dto.tipoHabitacionCodigo ||
+        dto.tipo_habitacion_codigo ||
         dto.tipoHabitacion ||
         dto.tipo_habitacion ||
         dto.roomTypeId ||
@@ -1241,7 +1254,15 @@ export class B2bService implements OnModuleInit {
     }
 
     if (!usuarioId) {
-      const guestObj = dto.cliente || dto.customer || dto.guest || dto.huesped || dto.titular || {};
+      const guestObj =
+        dto.huespedTitular ||
+        dto.huesped_titular ||
+        dto.cliente ||
+        dto.customer ||
+        dto.guest ||
+        dto.huesped ||
+        dto.titular ||
+        {};
       const rawEmail = guestObj.email || guestObj.correo || dto.email || dto.correo;
       const rawId = guestObj.identificacion || guestObj.cedula || guestObj.documento || dto.identificacion || dto.cedula;
       const rawNombre = guestObj.nombre || guestObj.name || dto.nombre || dto.name;
@@ -1560,6 +1581,8 @@ export class B2bService implements OnModuleInit {
         dto.habitacion_id ||
         dto.roomId ||
         dto.room_id ||
+        dto.tipoHabitacionCodigo ||
+        dto.tipo_habitacion_codigo ||
         dto.tipoHabitacion ||
         dto.tipo_habitacion ||
         dto.roomTypeId ||
@@ -1862,6 +1885,8 @@ export class B2bService implements OnModuleInit {
 
       // 1. Extraer objeto anidado o atributos de raíz para el huésped/cliente (soporta múltiples formatos de Booking)
       const guestObj =
+        dto.huespedTitular ||
+        dto.huesped_titular ||
         dto.datos_huesped ||
         dto.datosHuesped ||
         dto.datos_cliente ||
@@ -2120,6 +2145,8 @@ export class B2bService implements OnModuleInit {
       }
 
       const incomingTotalPrice = Number(
+        dto.totalPagar ??
+        dto.total_pagar ??
         dto.total_price ??
         dto.totalPrice ??
         dto.precio_total ??
