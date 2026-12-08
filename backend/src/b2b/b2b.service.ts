@@ -158,6 +158,8 @@ export class B2bService implements OnModuleInit {
       `ALTER TABLE productos_habitacion ADD COLUMN IF NOT EXISTS ultima_limpieza_at TIMESTAMPTZ DEFAULT NOW();`,
       `ALTER TABLE productos_habitacion ADD COLUMN IF NOT EXISTS stock_total_unidades INT NULL;`,
       `UPDATE productos_habitacion SET stock_total_unidades = cantidad_cuartos_inventario WHERE stock_total_unidades IS NULL;`,
+      `ALTER TABLE productos_habitacion DROP CONSTRAINT IF EXISTS productos_habitacion_cantidad_cuartos_inventario_check;`,
+      `ALTER TABLE productos_habitacion ADD CONSTRAINT productos_habitacion_cantidad_cuartos_inventario_check CHECK (cantidad_cuartos_inventario >= 0);`,
       `ALTER TABLE outbox_events DROP CONSTRAINT IF EXISTS outbox_events_event_type_check;`,
       `ALTER TABLE outbox_events DROP CONSTRAINT IF EXISTS outbox_events_protocolo_origen_check;`,
       `UPDATE productos_habitacion SET cantidad_cuartos_inventario = 8 WHERE producto_id = 'PROD-23-9163';`,
