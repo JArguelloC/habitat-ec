@@ -1,8 +1,10 @@
 import React from 'react';
-import { Pressable, Text } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { COLORS } from '../config';
+import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import ThemeToggleButton from '../components/ThemeToggleButton';
 import type { HabitacionProducto, OrderPreviewResponse, ServicioItem } from '../types';
 import CatalogoScreen from '../screens/CatalogoScreen';
 import DetalleScreen from '../screens/DetalleScreen';
@@ -10,6 +12,9 @@ import ConfirmacionScreen from '../screens/ConfirmacionScreen';
 import VoucherQrScreen from '../screens/VoucherQrScreen';
 import MisReservasScreen from '../screens/MisReservasScreen';
 import AuthScreen from '../screens/AuthScreen';
+import AdminDashboardScreen from '../screens/AdminDashboardScreen';
+import SuperadminDashboardScreen from '../screens/SuperadminDashboardScreen';
+import CrearAlojamientoWizardScreen from '../screens/CrearAlojamientoWizardScreen';
 
 export type RootStackParamList = {
   Catalogo: undefined;
@@ -42,43 +47,134 @@ export type RootStackParamList = {
   };
   MisReservas: undefined;
   Auth: undefined;
+  AdminDashboard: undefined;
+  SuperadminDashboard: undefined;
+  CrearAlojamientoWizard: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function AppNavigator() {
-  return (
-    <NavigationContainer>
-      <Stack.Navigator
-        initialRouteName="Catalogo"
-        screenOptions={{
-          headerStyle: { backgroundColor: COLORS.surface },
-          headerTintColor: COLORS.text,
-          headerTitleStyle: { fontWeight: '700' },
-          contentStyle: { backgroundColor: COLORS.background },
+  const { usuario, token, cargandoSesion } = useAuth();
+  const { isDark, colors } = useTheme();
+
+  const navTheme = {
+    ...(isDark ? DarkTheme : DefaultTheme),
+    colors: {
+      ...(isDark ? DarkTheme.colors : DefaultTheme.colors),
+      background: colors.background,
+      card: colors.surface,
+      text: colors.text,
+      border: colors.border,
+      primary: colors.primary,
+    },
+  };
+
+  const sharedScreenOptions = {
+    headerStyle: { backgroundColor: colors.surface },
+    headerTintColor: colors.text,
+    headerTitleStyle: { fontWeight: '700' as const },
+    contentStyle: { backgroundColor: colors.background },
+    headerRight: () => <ThemeToggleButton />,
+  };
+
+  if (cargandoSesion) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: colors.background,
         }}
       >
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={{ marginTop: 10, color: colors.textMuted, fontSize: 13 }}>
+          Verificando sesión RBAC...
+        </Text>
+      </View>
+    );
+  }
+
+  if (!token || !usuario) {
+    return (
+      <NavigationContainer theme={navTheme}>
+        <Stack.Navigator
+          initialRouteName="Auth"
+          screenOptions={sharedScreenOptions}
+        >
+          <Stack.Screen
+            name="Auth"
+            component={AuthScreen}
+            options={{ title: 'Hábitat EC · Acceso' }}
+          />
+        </Stack.Navigator>
+      </NavigationContainer>
+    );
+  }
+
+  const roles = Array.isArray(usuario.roles) ? usuario.roles : [];
+  const isSuperadmin = roles.includes('SUPERADMIN');
+  const isAdmin = isSuperadmin || roles.includes('ADMIN');
+  const initialRoute: keyof RootStackParamList = isSuperadmin
+    ? 'SuperadminDashboard'
+    : isAdmin
+      ? 'AdminDashboard'
+      : 'Catalogo';
+
+  return (
+    <NavigationContainer key={usuario.usuarioId} theme={navTheme}>
+      <Stack.Navigator
+        initialRouteName={initialRoute}
+        screenOptions={sharedScreenOptions}
+      >
+        {isSuperadmin ? (
+          <Stack.Screen
+            name="SuperadminDashboard"
+            component={SuperadminDashboardScreen}
+            options={{ title: 'Consola Superanfitrión' }}
+          />
+        ) : null}
+
+        {isAdmin ? (
+          <>
+            <Stack.Screen
+              name="AdminDashboard"
+              component={AdminDashboardScreen}
+              options={{ title: 'Panel de Anfitrión' }}
+            />
+            <Stack.Screen
+              name="CrearAlojamientoWizard"
+              component={CrearAlojamientoWizardScreen}
+              options={{ title: 'Publicar Alojamiento (4 Pasos)' }}
+            />
+          </>
+        ) : null}
+
         <Stack.Screen
           name="Catalogo"
           component={CatalogoScreen}
           options={({ navigation }) => ({
             title: 'Hábitat EC',
             headerRight: () => (
-              <Pressable
-                onPress={() => navigation.navigate('MisReservas')}
-                style={{
-                  backgroundColor: COLORS.surfaceMuted,
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
-                  borderRadius: 8,
-                  borderWidth: 1,
-                  borderColor: COLORS.border,
-                }}
-              >
-                <Text style={{ color: COLORS.primary, fontWeight: '700', fontSize: 13 }}>
-                  Mis Reservas
-                </Text>
-              </Pressable>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Pressable
+                  onPress={() => navigation.navigate('MisReservas')}
+                  style={{
+                    backgroundColor: colors.surfaceMuted,
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                  }}
+                >
+                  <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 12 }}>
+                    Mis Reservas
+                  </Text>
+                </Pressable>
+                <ThemeToggleButton />
+              </View>
             ),
           })}
         />
@@ -101,11 +197,6 @@ export default function AppNavigator() {
           name="MisReservas"
           component={MisReservasScreen}
           options={{ title: 'Mis Reservas' }}
-        />
-        <Stack.Screen
-          name="Auth"
-          component={AuthScreen}
-          options={{ title: 'Cuenta de Viajero' }}
         />
       </Stack.Navigator>
     </NavigationContainer>

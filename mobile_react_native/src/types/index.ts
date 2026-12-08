@@ -155,6 +155,266 @@ export interface AuthResponse {
   mensaje?: string;
 }
 
+export interface HostPropertyItem {
+  alojamientoId: number;
+  titulo: string;
+  descripcion?: string;
+  direccion?: string;
+  ciudadId?: number;
+  tipoId?: number;
+  latitud?: number | string | null;
+  longitud?: number | string | null;
+  horaCheckin?: string;
+  horaCheckout?: string;
+  ciudad: string;
+  tipo: string;
+  estadoOperativo: string;
+  activo: boolean;
+  precioBaseNoche: number | string;
+  totalCuartos: number | string;
+  totalTiposHabitacion?: number;
+  portadaUrl?: string | null;
+}
+
+export interface RoomUnitReserva {
+  orderId: string;
+  locator: string;
+  rawLocator?: string;
+  externalOrderId?: string | null;
+  status: string;
+  checkin: string;
+  checkout: string;
+  adultos?: number;
+  numberOfRooms?: number;
+  roomSlotIndex?: number;
+  roomSlotTotal?: number;
+  huesped: string;
+  correo?: string | null;
+}
+
+export interface RoomUnitItem {
+  unitId: string;
+  unitIndex: number;
+  unitNumber: string;
+  estadoLimpieza: 'DISPONIBLE' | 'HOSPEDADO' | 'EN_RESERVA' | 'EN_LIMPIEZA' | 'MANTENIMIENTO' | string;
+  reservaActual?: RoomUnitReserva | null;
+  cancelInfo?: {
+    locator: string;
+    motivo?: string;
+    solicitadoPor?: string;
+  } | null;
+  ultimaLimpiezaAt?: string | null;
+}
+
+export interface RoomStatusItem {
+  productoId: string;
+  nombreProducto: string;
+  capacidadAdultos?: number;
+  capacidadNinos?: number;
+  camas?: string;
+  moneda?: string;
+  stockTotal?: number;
+  disponiblesCount?: number;
+  hospedadoCount?: number;
+  enReservaCount?: number;
+  enLimpiezaCount?: number;
+  mantenimientoCount?: number;
+  estadoLimpieza: string;
+  precioBaseNoche?: number | string;
+  unidades?: RoomUnitItem[];
+}
+
+export interface RoomStatesResponse {
+  alojamientoId: number;
+  alojamientoTitulo: string;
+  totalHabitaciones: number;
+  totalDisponibles: number;
+  totalHospedadas: number;
+  totalEnReserva: number;
+  totalEnLimpieza: number;
+  totalMantenimiento: number;
+  habitaciones: RoomStatusItem[];
+}
+
+export interface ReceptionOrderItem {
+  order_id: string;
+  locator: string;
+  external_order_id?: string | null;
+  status: string;
+  checkin: string;
+  checkout: string;
+  noches: number;
+  number_of_adults: number;
+  number_of_rooms: number;
+  total_price: number | string;
+  currency: string;
+  alojamiento_id: number;
+  alojamiento_titulo: string;
+  producto_id: string;
+  habitacion_nombre: string;
+  huesped_nombre: string;
+  huesped_correo: string;
+  huesped_identificacion?: string;
+  checked_in_at?: string | null;
+  checkin_observaciones?: string | null;
+}
+
+export interface CheckinPushResponse {
+  mensaje: string;
+  orderId: string;
+  locator: string;
+  external_order_id?: string | null;
+  estado: string;
+  bookingCentralNotificado?: boolean;
+  bookingPushDetalle?: {
+    notified?: boolean;
+    statusCode?: number | null;
+    endpoint?: string;
+  };
+}
+
+export interface LiquidacionItem {
+  liquidacion_id: number;
+  order_id: string;
+  alojamiento_id: number;
+  monto_bruto: number | string;
+  comision_plataforma: number | string;
+  monto_neto_pagar: number | string;
+  estado_liquidacion: string;
+  fecha_liquidacion?: string | null;
+  orden_localizador: string;
+  orden_estado: string;
+  comprobante_url?: string | null;
+  metodo_pago?: string | null;
+  alojamiento_titulo: string;
+  anfitrion_nombre: string;
+}
+
+export interface GlobalUserItem {
+  usuario_id: string;
+  nombre: string;
+  apellido: string;
+  correo: string;
+  telefono?: string | null;
+  activo: boolean;
+  creado_en: string;
+  roles: Array<{ rolId: number; codigo: string; descripcion?: string }>;
+}
+
+export interface OutboxEventItem {
+  event_id: number | string;
+  correlation_id: string;
+  event_type: string;
+  resource_id: string;
+  protocolo_origen: string;
+  estado_despacho: string;
+  intentos: number;
+  timestamp: string;
+  procesado_en?: string | null;
+}
+
+export interface AuditoriaForenseItem {
+  auditoria_id: number | string;
+  correlation_id?: string | null;
+  nombre_tabla: string;
+  operacion: string;
+  registro_id: string;
+  ejecutado_en: string;
+}
+
+export interface WebhookSubItem {
+  id: number;
+  url: string;
+  activo: boolean;
+  suscriptor_nombre?: string;
+  eventos: string[];
+}
+
+export interface CiudadCatalogoOpt {
+  ciudad_id: number;
+  nombre: string;
+  provincia?: string;
+  latitud?: number | string;
+  longitud?: number | string;
+}
+
+export interface TipoCatalogoOpt {
+  tipo_id: number;
+  codigo: string;
+  nombre: string;
+}
+
+export interface FacilidadCatalogoOpt {
+  facilidad_id: number;
+  codigo: string;
+  nombre: string;
+  es_sostenible: boolean;
+}
+
+export interface ReglaCatalogoOpt {
+  regla_id: number;
+  codigo: string;
+  descripcion: string;
+}
+
+export interface PlanAlimenticioOpt {
+  plan_id: number;
+  codigo_meal_plan: string;
+  nombre: string;
+}
+
+export interface CrearAlojamientoPayload {
+  ciudadId: number;
+  tipoId: number;
+  titulo: string;
+  descripcion: string;
+  direccion: string;
+  latitud?: number;
+  longitud?: number;
+  horaCheckin?: string;
+  horaCheckout?: string;
+}
+
+export interface ActualizarAlojamientoPayload {
+  titulo?: string;
+  descripcion?: string;
+  direccion?: string;
+  ciudadId?: number;
+  tipoId?: number;
+  latitud?: number;
+  longitud?: number;
+  precioBaseNoche?: number;
+  estadoOperativo?: 'BORRADOR' | 'PUBLICADO' | 'SUSPENDIDO' | 'PAUSADO' | 'INACTIVO' | 'BAJA';
+  activo?: boolean;
+  horaCheckin?: string;
+  horaCheckout?: string;
+}
+
+export interface CrearProductoHabitacionPayload {
+  productoId: string;
+  planId: number;
+  nombreProducto: string;
+  capacidadAdultos: number;
+  capacidadNinos: number;
+  cantidadCuartosInventario: number;
+  precioBaseNoche: number;
+  camas: string;
+  activo: boolean;
+}
+
+export interface CrearCuentaBancariaPayload {
+  banco:
+    | 'BANCO_PICHINCHA'
+    | 'BANCO_GUAYAQUIL'
+    | 'BANCO_PACIFICO'
+    | 'PRODUBANCO'
+    | 'BANCO_INTERNACIONAL';
+  tipoCuenta: 'AHORROS' | 'CORRIENTE';
+  numeroCuenta: string;
+  nombreTitular: string;
+  identificacionTitular: string;
+}
+
 export type Json = Record<string, unknown>;
 
 export const esObjeto = (v: unknown): v is Json =>

@@ -1,13 +1,16 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { COLORS } from '../config';
+import type { AppColors } from '../config';
+import { useTheme } from '../context/ThemeContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'VoucherQr'>;
 
 export default function VoucherQrScreen({ route, navigation }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const {
     locator,
     alojamientoTitulo,
@@ -32,7 +35,7 @@ export default function VoucherQrScreen({ route, navigation }: Props) {
           <QRCode
             value={`BOOKING-RESERVA:${locator}`}
             size={210}
-            color={COLORS.text}
+            color="#141A17"
             backgroundColor="#FFFFFF"
           />
         </View>
@@ -63,66 +66,67 @@ export default function VoucherQrScreen({ route, navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { padding: 16, flexGrow: 1, justifyContent: 'center' },
-  card: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    padding: 20,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  badge: {
-    backgroundColor: COLORS.successBg,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 999,
-    marginBottom: 10,
-  },
-  badgeText: { color: COLORS.success, fontWeight: '800', fontSize: 12 },
-  title: { fontSize: 19, fontWeight: '800', color: COLORS.text, textAlign: 'center' },
-  subtitle: { fontSize: 14, color: COLORS.textMuted, marginTop: 2, textAlign: 'center' },
-  qrWrap: {
-    marginVertical: 20,
-    padding: 14,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  codeLabel: { fontSize: 12, color: COLORS.textMuted, fontWeight: '600' },
-  codeValue: { fontSize: 20, fontWeight: '800', color: COLORS.primary, marginTop: 2 },
-  infoBox: {
-    width: '100%',
-    backgroundColor: COLORS.background,
-    borderRadius: 10,
-    padding: 12,
-    marginTop: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: 4,
-  },
-  infoText: { fontSize: 13, color: COLORS.text },
-  infoTotal: { fontSize: 15, fontWeight: '800', color: COLORS.primary, marginTop: 4 },
-  primaryBtn: {
-    width: '100%',
-    marginTop: 18,
-    backgroundColor: COLORS.primary,
-    paddingVertical: 13,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  primaryBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
-  secondaryBtn: {
-    width: '100%',
-    marginTop: 10,
-    backgroundColor: COLORS.surfaceMuted,
-    paddingVertical: 12,
-    borderRadius: 10,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  secondaryBtnText: { color: COLORS.text, fontWeight: '700', fontSize: 14 },
-});
+const createStyles = (colors: AppColors) =>
+  StyleSheet.create({
+    container: { padding: 16, flexGrow: 1, justifyContent: 'center' },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: 16,
+      padding: 20,
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    badge: {
+      backgroundColor: colors.successBg,
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      borderRadius: 999,
+      marginBottom: 10,
+    },
+    badgeText: { color: colors.success, fontWeight: '800', fontSize: 12 },
+    title: { fontSize: 19, fontWeight: '800', color: colors.text, textAlign: 'center' },
+    subtitle: { fontSize: 14, color: colors.textMuted, marginTop: 2, textAlign: 'center' },
+    qrWrap: {
+      marginVertical: 20,
+      padding: 14,
+      backgroundColor: '#FFFFFF',
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    codeLabel: { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
+    codeValue: { fontSize: 20, fontWeight: '800', color: colors.primary, marginTop: 2 },
+    infoBox: {
+      width: '100%',
+      backgroundColor: colors.background,
+      borderRadius: 10,
+      padding: 12,
+      marginTop: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      gap: 4,
+    },
+    infoText: { fontSize: 13, color: colors.text },
+    infoTotal: { fontSize: 15, fontWeight: '800', color: colors.primary, marginTop: 4 },
+    primaryBtn: {
+      width: '100%',
+      marginTop: 18,
+      backgroundColor: colors.primary,
+      paddingVertical: 13,
+      borderRadius: 10,
+      alignItems: 'center',
+    },
+    primaryBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
+    secondaryBtn: {
+      width: '100%',
+      marginTop: 10,
+      backgroundColor: colors.surfaceMuted,
+      paddingVertical: 12,
+      borderRadius: 10,
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    secondaryBtnText: { color: colors.text, fontWeight: '700', fontSize: 14 },
+  });

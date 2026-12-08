@@ -12,14 +12,23 @@ import {
   View,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { COLORS } from '../config';
+import type { AppColors } from '../config';
 import { getCatalogo, mensajeDeError } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import type { ServicioItem } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Catalogo'>;
 
 export default function CatalogoScreen({ navigation }: Props) {
+  const { usuario, cerrarSesion } = useAuth();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const roles = usuario?.roles ?? [];
+  const isSuperadmin = roles.includes('SUPERADMIN');
+  const isAdmin = isSuperadmin || roles.includes('ADMIN');
+
   const [items, setItems] = useState<ServicioItem[]>([]);
   const [cargando, setCargando] = useState(true);
   const [refrescando, setRefrescando] = useState(false);
@@ -76,21 +85,50 @@ export default function CatalogoScreen({ navigation }: Props) {
   if (cargando && items.length === 0) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Cargando alojamientos sostenibles...</Text>
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: COLORS.background }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      {usuario ? (
+        <View style={styles.roleBar}>
+          <Text style={styles.roleInfo} numberOfLines={1}>
+            {usuario.nombre} · {isSuperadmin ? 'SUPERADMIN' : isAdmin ? 'ANFITRIÓN' : 'VIAJERO'}
+          </Text>
+          <View style={styles.roleActions}>
+            {isSuperadmin ? (
+              <Pressable
+                style={styles.rolePill}
+                onPress={() => navigation.navigate('SuperadminDashboard')}
+              >
+                <Text style={styles.rolePillText}>Panel Superadmin</Text>
+              </Pressable>
+            ) : null}
+            {isAdmin ? (
+              <Pressable
+                style={styles.rolePill}
+                onPress={() => navigation.navigate('AdminDashboard')}
+              >
+                <Text style={styles.rolePillText}>Panel Anfitrión</Text>
+              </Pressable>
+            ) : null}
+            <Pressable onPress={() => void cerrarSesion()}>
+              <Text style={styles.logoutText}>Salir</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
       <View style={styles.searchWrap}>
         <TextInput
           style={styles.searchInput}
           value={busqueda}
           onChangeText={setBusqueda}
           placeholder="Buscar por nombre, ciudad o eco-lodge..."
-          placeholderTextColor={COLORS.textMuted}
+          placeholderTextColor={colors.textMuted}
           clearButtonMode="while-editing"
         />
       </View>
@@ -105,7 +143,7 @@ export default function CatalogoScreen({ navigation }: Props) {
           <RefreshControl
             refreshing={refrescando}
             onRefresh={onRefresh}
-            colors={[COLORS.primary]}
+            colors={[colors.primary]}
           />
         }
         ListEmptyComponent={
@@ -116,7 +154,7 @@ export default function CatalogoScreen({ navigation }: Props) {
                   ? 'No hay alojamientos que coincidan con tu búsqueda.'
                   : 'No hay servicios disponibles en este momento.')}
             </Text>
-            <Button title="Reintentar" color={COLORS.primary} onPress={() => void cargar()} />
+            <Button title="Reintentar" color={colors.primary} onPress={() => void cargar()} />
           </View>
         }
         renderItem={({ item }) => (
@@ -160,61 +198,85 @@ export default function CatalogoScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.background,
-    padding: 24,
-  },
-  loadingText: { marginTop: 10, color: COLORS.textMuted, fontSize: 14 },
-  searchWrap: {
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 6,
-    backgroundColor: COLORS.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  searchInput: {
-    backgroundColor: COLORS.background,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    color: COLORS.text,
-    fontSize: 14,
-  },
-  emptyBox: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  emptyText: {
-    textAlign: 'center',
-    marginBottom: 14,
-    color: COLORS.textMuted,
-    fontSize: 15,
-  },
-  card: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  image: { width: '100%', height: 170, backgroundColor: COLORS.surfaceMuted },
-  imagePlaceholder: { alignItems: 'center', justifyContent: 'center' },
-  placeholderText: { color: COLORS.textMuted, fontSize: 13 },
-  cardBody: { padding: 14 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: COLORS.secondary,
-    textTransform: 'uppercase',
-  },
-  rating: { fontSize: 13, fontWeight: '700', color: COLORS.primary },
-  title: { fontSize: 17, fontWeight: '800', color: COLORS.text, marginTop: 4 },
-  city: { fontSize: 13, color: COLORS.textMuted, marginTop: 2 },
-  price: { fontSize: 16, fontWeight: '800', color: COLORS.primary },
-  stock: { fontSize: 12, color: COLORS.secondary, fontWeight: '600' },
-});
+const createStyles = (colors: AppColors) =>
+  StyleSheet.create({
+    center: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.background,
+      padding: 24,
+    },
+    loadingText: { marginTop: 10, color: colors.textMuted, fontSize: 14 },
+    roleBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.surface,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderColor: colors.border,
+      gap: 8,
+    },
+    roleInfo: { flex: 1, fontSize: 12, fontWeight: '700', color: colors.textMuted },
+    roleActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    rolePill: {
+      backgroundColor: colors.surfaceMuted,
+      paddingHorizontal: 9,
+      paddingVertical: 4,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    rolePillText: { fontSize: 11, fontWeight: '700', color: colors.primary },
+    logoutText: { fontSize: 12, fontWeight: '700', color: colors.danger },
+    searchWrap: {
+      paddingHorizontal: 14,
+      paddingTop: 10,
+      paddingBottom: 6,
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    searchInput: {
+      backgroundColor: colors.background,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      color: colors.text,
+      fontSize: 14,
+    },
+    emptyBox: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
+    emptyText: {
+      textAlign: 'center',
+      marginBottom: 14,
+      color: colors.textMuted,
+      fontSize: 15,
+    },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    image: { width: '100%', height: 170, backgroundColor: colors.surfaceMuted },
+    imagePlaceholder: { alignItems: 'center', justifyContent: 'center' },
+    placeholderText: { color: colors.textMuted, fontSize: 13 },
+    cardBody: { padding: 14 },
+    rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    badgeText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: colors.secondary,
+      textTransform: 'uppercase',
+    },
+    rating: { fontSize: 13, fontWeight: '700', color: colors.primary },
+    title: { fontSize: 17, fontWeight: '800', color: colors.text, marginTop: 4 },
+    city: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
+    price: { fontSize: 16, fontWeight: '800', color: colors.primary },
+    stock: { fontSize: 12, color: colors.secondary, fontWeight: '600' },
+  });

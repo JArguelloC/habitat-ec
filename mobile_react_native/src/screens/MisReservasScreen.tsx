@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -12,9 +12,10 @@ import {
 } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { COLORS } from '../config';
+import type { AppColors } from '../config';
 import { cancelarReserva, getMisReservas, mensajeDeError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import {
   loadOfflineReservations,
   saveOfflineReservations,
@@ -39,6 +40,8 @@ function esEstadoFinal(status?: string): boolean {
 
 export default function MisReservasScreen({ navigation }: Props) {
   const { usuario, token, cargandoSesion, cerrarSesion } = useAuth();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [reservas, setReservas] = useState<ReservaHistorial[]>([]);
   const [cargando, setCargando] = useState(true);
   const [refrescando, setRefrescando] = useState(false);
@@ -139,7 +142,7 @@ export default function MisReservasScreen({ navigation }: Props) {
   if (cargandoSesion) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -151,7 +154,7 @@ export default function MisReservasScreen({ navigation }: Props) {
         <Text style={styles.emptySub}>
           Tus reservas vinculadas a tu correo y sus códigos QR aparecerán aquí.
         </Text>
-        <Pressable style={styles.authBtn} onPress={() => navigation.navigate('Auth')}>
+        <Pressable style={styles.authBtn} onPress={() => void cerrarSesion()}>
           <Text style={styles.authBtnText}>Iniciar Sesión / Registrarse</Text>
         </Pressable>
       </View>
@@ -161,13 +164,13 @@ export default function MisReservasScreen({ navigation }: Props) {
   if (cargando && reservas.length === 0) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: COLORS.background }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={styles.userBar}>
         <Text style={styles.userText} numberOfLines={1}>
           {usuario.nombre} {usuario.apellido} ({usuario.correo})
@@ -195,7 +198,7 @@ export default function MisReservasScreen({ navigation }: Props) {
           <RefreshControl
             refreshing={refrescando}
             onRefresh={onRefresh}
-            colors={[COLORS.primary]}
+            colors={[colors.primary]}
           />
         }
         ListEmptyComponent={
@@ -203,7 +206,7 @@ export default function MisReservasScreen({ navigation }: Props) {
             <Text style={styles.emptySub}>
               {error ?? 'Aún no tienes reservas registradas con esta cuenta.'}
             </Text>
-            <Button title="Reintentar" color={COLORS.primary} onPress={() => void cargar()} />
+            <Button title="Reintentar" color={colors.primary} onPress={() => void cargar()} />
           </View>
         }
         renderItem={({ item }) => {
@@ -220,16 +223,16 @@ export default function MisReservasScreen({ navigation }: Props) {
                   style={[
                     styles.statusPill,
                     canceladaOAsistida && item.status.toUpperCase().includes('CANCEL')
-                      ? { backgroundColor: COLORS.dangerBg }
-                      : { backgroundColor: COLORS.successBg },
+                      ? { backgroundColor: colors.dangerBg }
+                      : { backgroundColor: colors.successBg },
                   ]}
                 >
                   <Text
                     style={[
                       styles.statusText,
                       canceladaOAsistida && item.status.toUpperCase().includes('CANCEL')
-                        ? { color: COLORS.danger }
-                        : { color: COLORS.success },
+                        ? { color: colors.danger }
+                        : { color: colors.success },
                     ]}
                   >
                     {item.status}
@@ -294,75 +297,76 @@ export default function MisReservasScreen({ navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 28,
-    backgroundColor: COLORS.background,
-  },
-  emptyTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text, marginBottom: 6 },
-  emptySub: { fontSize: 14, color: COLORS.textMuted, textAlign: 'center', marginBottom: 16 },
-  authBtn: {
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  authBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
-  userBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: COLORS.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  userText: { fontSize: 12, color: COLORS.textMuted, flex: 1, paddingRight: 10 },
-  logoutText: { fontSize: 13, fontWeight: '700', color: COLORS.danger },
-  offlineBanner: {
-    backgroundColor: COLORS.warningBg,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.warning,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  offlineBannerText: { fontSize: 12, fontWeight: '700', color: COLORS.warning },
-  card: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  locator: { fontSize: 14, fontWeight: '800', color: COLORS.primary },
-  statusPill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
-  statusText: { fontSize: 11, fontWeight: '800' },
-  propTitle: { fontSize: 16, fontWeight: '800', color: COLORS.text, marginTop: 6 },
-  muted: { fontSize: 13, color: COLORS.textMuted, marginTop: 2 },
-  policy: { fontSize: 12, color: COLORS.secondary, fontWeight: '600', marginTop: 4 },
-  price: { fontSize: 16, fontWeight: '800', color: COLORS.text, marginTop: 6 },
-  actionsRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  qrBtn: {
-    flex: 1,
-    backgroundColor: COLORS.primary,
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  qrBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
-  cancelBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 8,
-    backgroundColor: COLORS.dangerBg,
-    borderWidth: 1,
-    borderColor: COLORS.danger,
-    alignItems: 'center',
-  },
-  cancelBtnText: { color: COLORS.danger, fontWeight: '700', fontSize: 13 },
-});
+const createStyles = (colors: AppColors) =>
+  StyleSheet.create({
+    center: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 28,
+      backgroundColor: colors.background,
+    },
+    emptyTitle: { fontSize: 18, fontWeight: '800', color: colors.text, marginBottom: 6 },
+    emptySub: { fontSize: 14, color: colors.textMuted, textAlign: 'center', marginBottom: 16 },
+    authBtn: {
+      backgroundColor: colors.primary,
+      paddingHorizontal: 20,
+      paddingVertical: 12,
+      borderRadius: 10,
+    },
+    authBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+    userBar: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    userText: { fontSize: 12, color: colors.textMuted, flex: 1, paddingRight: 10 },
+    logoutText: { fontSize: 13, fontWeight: '700', color: colors.danger },
+    offlineBanner: {
+      backgroundColor: colors.warningBg,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.warning,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+    },
+    offlineBannerText: { fontSize: 12, fontWeight: '700', color: colors.warning },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: 12,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    locator: { fontSize: 14, fontWeight: '800', color: colors.primary },
+    statusPill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
+    statusText: { fontSize: 11, fontWeight: '800' },
+    propTitle: { fontSize: 16, fontWeight: '800', color: colors.text, marginTop: 6 },
+    muted: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
+    policy: { fontSize: 12, color: colors.secondary, fontWeight: '600', marginTop: 4 },
+    price: { fontSize: 16, fontWeight: '800', color: colors.text, marginTop: 6 },
+    actionsRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
+    qrBtn: {
+      flex: 1,
+      backgroundColor: colors.primary,
+      paddingVertical: 10,
+      borderRadius: 8,
+      alignItems: 'center',
+    },
+    qrBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+    cancelBtn: {
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: 8,
+      backgroundColor: colors.dangerBg,
+      borderWidth: 1,
+      borderColor: colors.danger,
+      alignItems: 'center',
+    },
+    cancelBtnText: { color: colors.danger, fontWeight: '700', fontSize: 13 },
+  });

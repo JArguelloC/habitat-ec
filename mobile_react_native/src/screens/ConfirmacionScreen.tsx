@@ -11,8 +11,9 @@ import {
   View,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { COLORS } from '../config';
+import type { AppColors } from '../config';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { useConfirmarReserva } from '../hooks/useConfirmarReserva';
 import { formatearPolitica } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
@@ -34,7 +35,9 @@ export default function ConfirmacionScreen({ route, navigation }: Props) {
     politicaCodigo,
   } = route.params;
 
-  const { usuario } = useAuth();
+  const { usuario, cerrarSesion } = useAuth();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { confirmar, enviando, error } = useConfirmarReserva();
 
   const [nombre, setNombre] = useState(usuario?.nombre ?? '');
@@ -114,12 +117,12 @@ export default function ConfirmacionScreen({ route, navigation }: Props) {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: COLORS.background }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <View style={[styles.timerBox, holdExpirado && { backgroundColor: COLORS.dangerBg }]}>
-          <Text style={[styles.timerText, holdExpirado && { color: COLORS.danger }]}>
+        <View style={[styles.timerBox, holdExpirado && { backgroundColor: colors.dangerBg }]}>
+          <Text style={[styles.timerText, holdExpirado && { color: colors.danger }]}>
             {holdExpirado
               ? 'Hold expirado — vuelve a cotizar disponibilidad'
               : `Cupo retenido por ${tiempoTexto} min`}
@@ -158,8 +161,8 @@ export default function ConfirmacionScreen({ route, navigation }: Props) {
           <View style={styles.rowBetween}>
             <Text style={styles.sectionTitle}>Datos del Huésped</Text>
             {!usuario ? (
-              <Pressable onPress={() => navigation.navigate('Auth')}>
-                <Text style={{ color: COLORS.primary, fontWeight: '700', fontSize: 13 }}>
+              <Pressable onPress={() => void cerrarSesion()}>
+                <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>
                   Iniciar sesión
                 </Text>
               </Pressable>
@@ -172,7 +175,7 @@ export default function ConfirmacionScreen({ route, navigation }: Props) {
             value={nombre}
             onChangeText={setNombre}
             placeholder="Nombre"
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
           />
 
           <Text style={styles.label}>Apellido</Text>
@@ -181,7 +184,7 @@ export default function ConfirmacionScreen({ route, navigation }: Props) {
             value={apellido}
             onChangeText={setApellido}
             placeholder="Apellido"
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
           />
 
           <Text style={styles.label}>Correo electrónico (vincula a Mis Reservas)</Text>
@@ -192,7 +195,7 @@ export default function ConfirmacionScreen({ route, navigation }: Props) {
             placeholder="correo@ejemplo.com"
             autoCapitalize="none"
             keyboardType="email-address"
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
           />
 
           <Text style={styles.label}>Últimos 4 dígitos de tarjeta</Text>
@@ -203,7 +206,7 @@ export default function ConfirmacionScreen({ route, navigation }: Props) {
             maxLength={4}
             keyboardType="number-pad"
             placeholder="4242"
-            placeholderTextColor={COLORS.textMuted}
+            placeholderTextColor={colors.textMuted}
           />
         </View>
 
@@ -229,55 +232,56 @@ export default function ConfirmacionScreen({ route, navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { padding: 14, paddingBottom: 32 },
-  timerBox: {
-    backgroundColor: COLORS.warningBg,
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 10,
-    alignItems: 'center',
-  },
-  timerText: { color: COLORS.warning, fontWeight: '700', fontSize: 13 },
-  card: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  sectionTitle: { fontSize: 15, fontWeight: '800', color: COLORS.text, marginBottom: 8 },
-  propTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
-  muted: { fontSize: 13, color: COLORS.textMuted, marginTop: 3 },
-  meta: { fontSize: 12, color: COLORS.primary, fontWeight: '600', marginTop: 6 },
-  divider: { height: 1, backgroundColor: COLORS.border, marginVertical: 10 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  val: { fontSize: 14, fontWeight: '600', color: COLORS.text },
-  totalLabel: { fontSize: 16, fontWeight: '800', color: COLORS.text },
-  totalPrice: { fontSize: 18, fontWeight: '800', color: COLORS.primary },
-  label: { fontSize: 12, fontWeight: '600', color: COLORS.text, marginTop: 8, marginBottom: 4 },
-  input: {
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    backgroundColor: COLORS.background,
-    color: COLORS.text,
-  },
-  errorBox: {
-    backgroundColor: COLORS.dangerBg,
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 12,
-  },
-  errorText: { color: COLORS.danger, fontSize: 13, fontWeight: '600' },
-  confirmBtn: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: 14,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  confirmBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
-});
+const createStyles = (colors: AppColors) =>
+  StyleSheet.create({
+    container: { padding: 14, paddingBottom: 32 },
+    timerBox: {
+      backgroundColor: colors.warningBg,
+      borderRadius: 10,
+      padding: 10,
+      marginBottom: 10,
+      alignItems: 'center',
+    },
+    timerText: { color: colors.warning, fontWeight: '700', fontSize: 13 },
+    card: {
+      backgroundColor: colors.surface,
+      borderRadius: 12,
+      padding: 14,
+      marginBottom: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    sectionTitle: { fontSize: 15, fontWeight: '800', color: colors.text, marginBottom: 8 },
+    propTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
+    muted: { fontSize: 13, color: colors.textMuted, marginTop: 3 },
+    meta: { fontSize: 12, color: colors.primary, fontWeight: '600', marginTop: 6 },
+    divider: { height: 1, backgroundColor: colors.border, marginVertical: 10 },
+    rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    val: { fontSize: 14, fontWeight: '600', color: colors.text },
+    totalLabel: { fontSize: 16, fontWeight: '800', color: colors.text },
+    totalPrice: { fontSize: 18, fontWeight: '800', color: colors.primary },
+    label: { fontSize: 12, fontWeight: '600', color: colors.text, marginTop: 8, marginBottom: 4 },
+    input: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      backgroundColor: colors.background,
+      color: colors.text,
+    },
+    errorBox: {
+      backgroundColor: colors.dangerBg,
+      padding: 12,
+      borderRadius: 10,
+      marginBottom: 12,
+    },
+    errorText: { color: colors.danger, fontSize: 13, fontWeight: '600' },
+    confirmBtn: {
+      backgroundColor: colors.primary,
+      paddingVertical: 14,
+      borderRadius: 10,
+      alignItems: 'center',
+    },
+    confirmBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
+  });

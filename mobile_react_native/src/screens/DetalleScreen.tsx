@@ -12,13 +12,14 @@ import {
 } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { COLORS } from '../config';
+import type { AppColors } from '../config';
 import {
   crearHoldPreview,
   getCalendarioProducto,
   getDetalleAlojamiento,
   mensajeDeError,
 } from '../api/client';
+import { useTheme } from '../context/ThemeContext';
 import {
   AlojamientoDetalle,
   calcularNoches,
@@ -39,6 +40,8 @@ function addDays(base: Date, days: number): Date {
 
 export default function DetalleScreen({ route, navigation }: Props) {
   const { servicio } = route.params;
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [detalle, setDetalle] = useState<AlojamientoDetalle | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +76,7 @@ export default function DetalleScreen({ route, navigation }: Props) {
       } else if (data.productos.length > 0) {
         setSelectedProdId(data.productos[0].productoId);
       }
+      setCuartos(1);
     } catch (e) {
       setError(mensajeDeError(e));
     } finally {
@@ -124,6 +128,19 @@ export default function DetalleScreen({ route, navigation }: Props) {
   );
 
   const stockActivo = productoActivo ? getStockProducto(productoActivo) : 0;
+  const maxCuartosPermitidos = Math.max(1, stockActivo);
+  const maxAdultosPermitidos = productoActivo
+    ? Math.max(10, Number(productoActivo.capacidadAdultos || 2) * cuartos)
+    : 20;
+  const maxNinosPermitidos = productoActivo
+    ? Math.max(10, Number(productoActivo.capacidadNinos || 4) * cuartos)
+    : 10;
+
+  useEffect(() => {
+    if (stockActivo > 0 && cuartos > stockActivo) {
+      setCuartos(stockActivo);
+    }
+  }, [stockActivo, cuartos]);
 
   const contratoPreferido = useMemo(() => {
     if (!detalle || detalle.contratos.length === 0) {
@@ -196,7 +213,7 @@ export default function DetalleScreen({ route, navigation }: Props) {
   if (cargando) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
+        <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.muted}>Cargando ficha del alojamiento...</Text>
       </View>
     );
@@ -208,7 +225,7 @@ export default function DetalleScreen({ route, navigation }: Props) {
         <Text style={[styles.muted, { textAlign: 'center', marginBottom: 14 }]}>
           {error ?? 'No se pudo obtener la información del alojamiento.'}
         </Text>
-        <Button title="Reintentar" color={COLORS.primary} onPress={() => void cargarDetalle()} />
+        <Button title="Reintentar" color={colors.primary} onPress={() => void cargarDetalle()} />
       </View>
     );
   }
@@ -277,15 +294,22 @@ export default function DetalleScreen({ route, navigation }: Props) {
             <Text style={styles.dateLabel}>Adultos</Text>
             <View style={styles.counterControls}>
               <Pressable
-                style={styles.counterBtn}
+                hitSlop={10}
+                disabled={adultos <= 1}
+                style={[styles.counterBtn, adultos <= 1 && styles.counterBtnDisabled]}
                 onPress={() => setAdultos((v) => Math.max(1, v - 1))}
               >
                 <Text style={styles.counterBtnText}>−</Text>
               </Pressable>
               <Text style={styles.counterVal}>{adultos}</Text>
               <Pressable
-                style={styles.counterBtn}
-                onPress={() => setAdultos((v) => Math.min(10, v + 1))}
+                hitSlop={10}
+                disabled={adultos >= maxAdultosPermitidos}
+                style={[
+                  styles.counterBtn,
+                  adultos >= maxAdultosPermitidos && styles.counterBtnDisabled,
+                ]}
+                onPress={() => setAdultos((v) => Math.min(maxAdultosPermitidos, v + 1))}
               >
                 <Text style={styles.counterBtnText}>+</Text>
               </Pressable>
@@ -296,15 +320,22 @@ export default function DetalleScreen({ route, navigation }: Props) {
             <Text style={styles.dateLabel}>Niños</Text>
             <View style={styles.counterControls}>
               <Pressable
-                style={styles.counterBtn}
+                hitSlop={10}
+                disabled={ninos <= 0}
+                style={[styles.counterBtn, ninos <= 0 && styles.counterBtnDisabled]}
                 onPress={() => setNinos((v) => Math.max(0, v - 1))}
               >
                 <Text style={styles.counterBtnText}>−</Text>
               </Pressable>
               <Text style={styles.counterVal}>{ninos}</Text>
               <Pressable
-                style={styles.counterBtn}
-                onPress={() => setNinos((v) => Math.min(6, v + 1))}
+                hitSlop={10}
+                disabled={ninos >= maxNinosPermitidos}
+                style={[
+                  styles.counterBtn,
+                  ninos >= maxNinosPermitidos && styles.counterBtnDisabled,
+                ]}
+                onPress={() => setNinos((v) => Math.min(maxNinosPermitidos, v + 1))}
               >
                 <Text style={styles.counterBtnText}>+</Text>
               </Pressable>
@@ -312,22 +343,30 @@ export default function DetalleScreen({ route, navigation }: Props) {
           </View>
 
           <View style={styles.counterItem}>
-            <Text style={styles.dateLabel}>Cuartos</Text>
+            <Text style={styles.dateLabel}>Habitaciones</Text>
             <View style={styles.counterControls}>
               <Pressable
-                style={styles.counterBtn}
+                hitSlop={10}
+                disabled={cuartos <= 1}
+                style={[styles.counterBtn, cuartos <= 1 && styles.counterBtnDisabled]}
                 onPress={() => setCuartos((v) => Math.max(1, v - 1))}
               >
                 <Text style={styles.counterBtnText}>−</Text>
               </Pressable>
               <Text style={styles.counterVal}>{cuartos}</Text>
               <Pressable
-                style={styles.counterBtn}
-                onPress={() => setCuartos((v) => Math.min(Math.max(1, stockActivo), v + 1))}
+                hitSlop={10}
+                disabled={cuartos >= maxCuartosPermitidos}
+                style={[
+                  styles.counterBtn,
+                  cuartos >= maxCuartosPermitidos && styles.counterBtnDisabled,
+                ]}
+                onPress={() => setCuartos((v) => Math.min(maxCuartosPermitidos, v + 1))}
               >
                 <Text style={styles.counterBtnText}>+</Text>
               </Pressable>
             </View>
+            <Text style={styles.counterHint}>Máx. {maxCuartosPermitidos}</Text>
           </View>
         </View>
       </View>
@@ -363,10 +402,11 @@ export default function DetalleScreen({ route, navigation }: Props) {
                   </Text>
                 </View>
                 <Text style={styles.muted}>
-                  Capacidad: {prod.capacidadAdultos} adultos · {prod.camas} ·{' '}
-                  {prod.mealPlanNombre}
+                  Capacidad: {prod.capacidadAdultos} adultos
+                  {prod.capacidadNinos > 0 ? ` · ${prod.capacidadNinos} niños` : ''} ·{' '}
+                  {prod.camas} · {prod.mealPlanNombre}
                 </Text>
-                <Text style={[styles.stockTag, sinCupo && { color: COLORS.danger }]}>
+                <Text style={[styles.stockTag, sinCupo && { color: colors.danger }]}>
                   {sinCupo ? 'Agotado en estas fechas' : `${stock} disponibles`}
                 </Text>
               </Pressable>
@@ -411,100 +451,105 @@ export default function DetalleScreen({ route, navigation }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    backgroundColor: COLORS.background,
-  },
-  container: { paddingBottom: 28 },
-  heroImage: { width: '100%', height: 220, backgroundColor: COLORS.surfaceMuted },
-  card: {
-    backgroundColor: COLORS.surface,
-    marginHorizontal: 14,
-    marginTop: 12,
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  tag: { fontSize: 11, fontWeight: '700', color: COLORS.secondary, textTransform: 'uppercase' },
-  title: { fontSize: 20, fontWeight: '800', color: COLORS.text, marginTop: 4 },
-  muted: { fontSize: 13, color: COLORS.textMuted, marginTop: 4 },
-  meta: { fontSize: 12, color: COLORS.primary, fontWeight: '600', marginTop: 6 },
-  desc: { fontSize: 14, color: COLORS.text, marginTop: 8, lineHeight: 20 },
-  sectionTitle: { fontSize: 15, fontWeight: '800', color: COLORS.text, marginBottom: 10 },
-  dateRow: { flexDirection: 'row', gap: 10 },
-  dateBox: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    padding: 10,
-    backgroundColor: COLORS.background,
-  },
-  dateLabel: { fontSize: 12, color: COLORS.textMuted, fontWeight: '600' },
-  dateVal: { fontSize: 15, fontWeight: '700', color: COLORS.text, marginTop: 2 },
-  countersRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  counterItem: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    padding: 8,
-    alignItems: 'center',
-    backgroundColor: COLORS.background,
-  },
-  counterControls: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
-  counterBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: COLORS.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  counterBtnText: { fontSize: 16, fontWeight: '700', color: COLORS.text },
-  counterVal: { fontSize: 15, fontWeight: '700', color: COLORS.text },
-  roomBox: {
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 8,
-    backgroundColor: COLORS.background,
-  },
-  roomBoxActive: { borderColor: COLORS.primary, borderWidth: 2, backgroundColor: '#FDFBF5' },
-  roomBoxDisabled: { opacity: 0.45 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  roomName: { fontSize: 15, fontWeight: '700', color: COLORS.text, flex: 1, paddingRight: 8 },
-  roomPrice: { fontSize: 14, fontWeight: '800', color: COLORS.primary },
-  stockTag: { fontSize: 12, fontWeight: '700', color: COLORS.success, marginTop: 4 },
-  errorBox: {
-    marginHorizontal: 14,
-    marginTop: 10,
-    padding: 12,
-    borderRadius: 10,
-    backgroundColor: COLORS.dangerBg,
-  },
-  errorText: { color: COLORS.danger, fontSize: 13, fontWeight: '600' },
-  footerCard: {
-    backgroundColor: COLORS.surface,
-    marginHorizontal: 14,
-    marginTop: 12,
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  totalText: { fontSize: 20, fontWeight: '800', color: COLORS.primary },
-  reserveBtn: {
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 22,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  reserveBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
-});
+const createStyles = (colors: AppColors) =>
+  StyleSheet.create({
+    center: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 24,
+      backgroundColor: colors.background,
+    },
+    container: { paddingBottom: 28, backgroundColor: colors.background },
+    heroImage: { width: '100%', height: 220, backgroundColor: colors.surfaceMuted },
+    card: {
+      backgroundColor: colors.surface,
+      marginHorizontal: 14,
+      marginTop: 12,
+      borderRadius: 12,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    tag: { fontSize: 11, fontWeight: '700', color: colors.secondary, textTransform: 'uppercase' },
+    title: { fontSize: 20, fontWeight: '800', color: colors.text, marginTop: 4 },
+    muted: { fontSize: 13, color: colors.textMuted, marginTop: 4 },
+    meta: { fontSize: 12, color: colors.primary, fontWeight: '600', marginTop: 6 },
+    desc: { fontSize: 14, color: colors.text, marginTop: 8, lineHeight: 20 },
+    sectionTitle: { fontSize: 15, fontWeight: '800', color: colors.text, marginBottom: 10 },
+    dateRow: { flexDirection: 'row', gap: 10 },
+    dateBox: {
+      flex: 1,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      padding: 10,
+      backgroundColor: colors.background,
+    },
+    dateLabel: { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
+    dateVal: { fontSize: 15, fontWeight: '700', color: colors.text, marginTop: 2 },
+    countersRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
+    counterItem: {
+      flex: 1,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      padding: 8,
+      alignItems: 'center',
+      backgroundColor: colors.background,
+    },
+    counterControls: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+    counterBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: colors.surfaceMuted,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    counterBtnDisabled: { opacity: 0.38 },
+    counterBtnText: { fontSize: 17, fontWeight: '800', color: colors.text, lineHeight: 20 },
+    counterVal: { fontSize: 15, fontWeight: '700', color: colors.text, minWidth: 16, textAlign: 'center' },
+    counterHint: { fontSize: 10, color: colors.textMuted, marginTop: 4 },
+    roomBox: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      padding: 12,
+      marginBottom: 8,
+      backgroundColor: colors.background,
+    },
+    roomBoxActive: { borderColor: colors.primary, borderWidth: 2, backgroundColor: colors.activeRoomBg },
+    roomBoxDisabled: { opacity: 0.45 },
+    rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    roomName: { fontSize: 15, fontWeight: '700', color: colors.text, flex: 1, paddingRight: 8 },
+    roomPrice: { fontSize: 14, fontWeight: '800', color: colors.primary },
+    stockTag: { fontSize: 12, fontWeight: '700', color: colors.success, marginTop: 4 },
+    errorBox: {
+      marginHorizontal: 14,
+      marginTop: 10,
+      padding: 12,
+      borderRadius: 10,
+      backgroundColor: colors.dangerBg,
+    },
+    errorText: { color: colors.danger, fontSize: 13, fontWeight: '600' },
+    footerCard: {
+      backgroundColor: colors.surface,
+      marginHorizontal: 14,
+      marginTop: 12,
+      borderRadius: 12,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    totalText: { fontSize: 20, fontWeight: '800', color: colors.primary },
+    reserveBtn: {
+      backgroundColor: colors.primary,
+      paddingHorizontal: 22,
+      paddingVertical: 12,
+      borderRadius: 10,
+    },
+    reserveBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
+  });

@@ -2,17 +2,35 @@ import axios, { AxiosError } from 'axios';
 import * as Crypto from 'expo-crypto';
 import { API_URL } from '../config';
 import {
+  ActualizarAlojamientoPayload,
   AlojamientoDetalle,
+  AuditoriaForenseItem,
   AuthResponse,
   CalendarioDia,
+  CheckinPushResponse,
+  CiudadCatalogoOpt,
   CreateOrderPayload,
+  CrearAlojamientoPayload,
+  CrearCuentaBancariaPayload,
+  CrearProductoHabitacionPayload,
   extraerLista,
+  FacilidadCatalogoOpt,
+  GlobalUserItem,
+  HostPropertyItem,
   Json,
+  LiquidacionItem,
   normalizarServicioItem,
   OrdenCreadaResponse,
   OrderPreviewResponse,
+  OutboxEventItem,
+  PlanAlimenticioOpt,
+  ReceptionOrderItem,
+  ReglaCatalogoOpt,
   ReservaHistorial,
+  RoomStatesResponse,
   ServicioItem,
+  TipoCatalogoOpt,
+  WebhookSubItem,
 } from '../types';
 
 export const BASE_URL = API_URL;
@@ -114,11 +132,40 @@ export async function buscarCatalogo(filtros: {
 export async function getDetalleAlojamiento(alojamientoId: string | number): Promise<AlojamientoDetalle> {
   const { data } = await apiClient.get<Json>(`/alojamientos/${encodeURIComponent(String(alojamientoId))}`);
   const al = (data.alojamiento ?? {}) as AlojamientoDetalle['alojamiento'];
-  const rawContratos = Array.isArray(data.contratos)
-    ? data.contratos
+  /** Normaliza habitaciones heterogéneas (camelCase o snake_case) enviadas por productosHabitacion */
+  const rawProds = Array.isArray(data.productosHabitacion)
+    ? data.productosHabitacion
+    : Array.isArray(data.productos)
+      ? data.productos
+      : Array.isArray(data.habitaciones)
+        ? data.habitaciones
+        : [];
+
+  const productosNormalizados: AlojamientoDetalle['productos'] = rawProds
+    .filter((item): item is Json => typeof item === 'object' && item !== null)
+    .map((p) => ({
+      productoId: String(p.productoId ?? p.producto_id ?? ''),
+      nombreProducto: String(p.nombreProducto ?? p.nombre_producto ?? 'Habitación Estándar'),
+      capacidadAdultos: Number(p.capacidadAdultos ?? p.capacidad_adultos ?? 2),
+      capacidadNinos: Number(p.capacidadNinos ?? p.capacidad_ninos ?? 0),
+      cantidadCuartosInventario: Number(
+        p.cantidadCuartosInventario ?? p.cantidad_cuartos_inventario ?? p.stock_total ?? 1,
+      ),
+      precioBaseNoche: Number(p.precioBaseNoche ?? p.precio_base_noche ?? p.precio_base_noche_usd ?? 0),
+      activo: p.activo === undefined ? true : Boolean(p.activo),
+      camas: String(p.camas ?? p.cama ?? '1 Cama Matrimonial (2 plazas)'),
+      codigoMealPlan: String(p.codigoMealPlan ?? p.codigo_meal_plan ?? 'ROOM_ONLY'),
+      mealPlanNombre: String(p.mealPlanNombre ?? p.plan_alimenticio ?? 'Solo Alojamiento'),
+    }))
+    .filter((p) => p.productoId.length > 0);
+
+  const rawContratos = Array.isArray(data.contratosValidos5FN)
+    ? data.contratosValidos5FN
     : Array.isArray(data.contratos5FN)
       ? data.contratos5FN
-      : [];
+      : Array.isArray(data.contratos)
+        ? data.contratos
+        : [];
 
   return {
     alojamiento: al,
@@ -127,7 +174,7 @@ export async function getDetalleAlojamiento(alojamientoId: string | number): Pro
       ? (data.facilidades as AlojamientoDetalle['facilidades'])
       : [],
     reglas: Array.isArray(data.reglas) ? (data.reglas as AlojamientoDetalle['reglas']) : [],
-    productos: Array.isArray(data.productos) ? (data.productos as AlojamientoDetalle['productos']) : [],
+    productos: productosNormalizados,
     contratos: rawContratos as AlojamientoDetalle['contratos'],
   };
 }
@@ -218,5 +265,315 @@ export async function registrarCliente(payload: {
     body.telefono = payload.telefono.trim();
   }
   const { data } = await apiClient.post<AuthResponse>('/auth/registro-cliente', body);
+  return data;
+}
+
+// ============================================================================
+// PANEL ANFITRIÓN (ADMIN / SUPERADMIN) + COMUNICACIÓN B2B BOOKING CENTRAL
+// ============================================================================
+
+export async function getMisAlojamientosAdmin(): Promise<HostPropertyItem[]> {
+  const { data } = await apiClient.get<HostPropertyItem[]>('/admin/alojamientos');
+  return Array.isArray(data) ? data : [];
+}
+
+export async function getEstadosHabitacionesAdmin(
+  alojamientoId: number,
+): Promise<RoomStatesResponse> {
+  const { data } = await apiClient.get<RoomStatesResponse>(
+    `/admin/alojamientos/${alojamientoId}/habitaciones/estados`,
+  );
+  return data;
+}
+
+export async function confirmarLimpiezaHabitacionAdmin(
+  alojamientoId: number,
+  productoId: string,
+): Promise<{ mensaje: string }> {
+  const { data } = await apiClient.patch<{ mensaje: string }>(
+    `/admin/alojamientos/${alojamientoId}/habitaciones/${encodeURIComponent(productoId)}/limpieza`,
+  );
+  return data;
+}
+
+export async function cambiarEstadoLimpiezaAdmin(
+  alojamientoId: number,
+  productoId: string,
+  estado: 'DISPONIBLE' | 'EN_RESERVA' | 'EN_LIMPIEZA' | 'MANTENIMIENTO',
+): Promise<{ mensaje: string }> {
+  const { data } = await apiClient.patch<{ mensaje: string }>(
+    `/admin/alojamientos/${alojamientoId}/habitaciones/${encodeURIComponent(productoId)}/estado`,
+    { estado },
+  );
+  return data;
+}
+
+export async function getRecepcionOrdenesAdmin(
+  alojamientoId?: number,
+): Promise<ReceptionOrderItem[]> {
+  const { data } = await apiClient.get<ReceptionOrderItem[]>('/admin/ordenes/recepcion', {
+    params: alojamientoId ? { alojamientoId } : undefined,
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function confirmarCheckinAdmin(
+  orderId: string,
+  body: {
+    documento_titular: string;
+    huespedes_reales: number;
+    admin_id?: string;
+    observaciones?: string;
+  },
+): Promise<CheckinPushResponse> {
+  const { data } = await apiClient.post<CheckinPushResponse>(
+    `/admin/ordenes/${encodeURIComponent(orderId)}/checkin`,
+    body,
+    { timeout: TIMEOUT_RESERVA },
+  );
+  return data;
+}
+
+export async function confirmarCheckoutAdmin(
+  orderId: string,
+  observaciones?: string,
+): Promise<{ mensaje: string }> {
+  const { data } = await apiClient.post<{ mensaje: string }>(
+    `/admin/ordenes/${encodeURIComponent(orderId)}/checkout`,
+    { observaciones },
+    { timeout: TIMEOUT_RESERVA },
+  );
+  return data;
+}
+
+export async function cancelarOrdenMostradorAdmin(
+  orderId: string,
+  motivo?: string,
+): Promise<{ mensaje?: string }> {
+  const { data } = await apiClient.post<{ mensaje?: string }>(
+    `/admin/ordenes/${encodeURIComponent(orderId)}/cancelar`,
+    { motivo },
+    { timeout: TIMEOUT_RESERVA },
+  );
+  return data;
+}
+
+export async function getLiquidacionesAdmin(
+  alojamientoId?: number,
+): Promise<LiquidacionItem[]> {
+  const { data } = await apiClient.get<LiquidacionItem[]>('/pagos/liquidaciones', {
+    params: alojamientoId ? { alojamientoId } : undefined,
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function aprobarTransferenciaAdmin(orderId: string): Promise<void> {
+  await apiClient.post(`/ordenes/${encodeURIComponent(orderId)}/aprobar-transferencia`);
+}
+
+export async function rechazarTransferenciaAdmin(orderId: string): Promise<void> {
+  await apiClient.post(`/ordenes/${encodeURIComponent(orderId)}/rechazar-transferencia`);
+}
+
+// ============================================================================
+// CONSOLA SUPERADMIN (RBAC GLOBAL, OUTBOX & AUDITORÍA FORENSE)
+// ============================================================================
+
+export async function getUsuariosSuperadmin(): Promise<GlobalUserItem[]> {
+  const { data } = await apiClient.get<GlobalUserItem[]>('/usuarios');
+  return Array.isArray(data) ? data : [];
+}
+
+export async function toggleEstadoUsuarioSuperadmin(
+  usuarioId: string,
+  activo: boolean,
+): Promise<{ mensaje: string }> {
+  const { data } = await apiClient.patch<{ mensaje: string }>(
+    `/usuarios/${encodeURIComponent(usuarioId)}/estado`,
+    { activo },
+  );
+  return data;
+}
+
+export async function crearAdminSuperadmin(payload: {
+  nombre: string;
+  apellido: string;
+  correo: string;
+  password: string;
+  telefono?: string;
+  cedulaRuc?: string;
+}): Promise<unknown> {
+  const { data } = await apiClient.post('/superadmin/crear-admin', {
+    ...payload,
+    scopeRecursoCodigo: 'TENANT_ALL',
+  });
+  return data;
+}
+
+export async function getOutboxSuperadmin(
+  estado?: string,
+  limite = 30,
+): Promise<OutboxEventItem[]> {
+  const { data } = await apiClient.get<OutboxEventItem[]>('/auditoria/outbox', {
+    params: { ...(estado ? { estado } : {}), limite },
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function despacharOutboxSuperadmin(): Promise<{
+  mensaje: string;
+  eventosProcesados: number;
+}> {
+  const { data } = await apiClient.post<{
+    mensaje: string;
+    eventosProcesados: number;
+  }>('/auditoria/outbox/despachar', undefined, { timeout: TIMEOUT_RESERVA });
+  return data;
+}
+
+export async function getAuditoriaForenseSuperadmin(
+  limite = 25,
+): Promise<AuditoriaForenseItem[]> {
+  const { data } = await apiClient.get<AuditoriaForenseItem[]>('/auditoria/forense', {
+    params: { limite },
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function getWebhooksSuperadmin(): Promise<WebhookSubItem[]> {
+  const { data } = await apiClient.get<WebhookSubItem[]>('/webhooks');
+  return Array.isArray(data) ? data : [];
+}
+
+// ============================================================================
+// CATÁLOGOS Y WIZARD DE 4 PASOS PARA CREAR ALOJAMIENTO (ADMIN / SUPERADMIN)
+// ============================================================================
+
+export async function getWizardCatalogos(): Promise<{
+  ciudades: CiudadCatalogoOpt[];
+  tipos: TipoCatalogoOpt[];
+  facilidades: FacilidadCatalogoOpt[];
+  reglas: ReglaCatalogoOpt[];
+  planes: PlanAlimenticioOpt[];
+}> {
+  const [cRes, tRes, fRes, rRes, pRes] = await Promise.all([
+    apiClient.get<CiudadCatalogoOpt[]>('/catalogos/ciudades'),
+    apiClient.get<TipoCatalogoOpt[]>('/catalogos/tipos-alojamiento'),
+    apiClient.get<FacilidadCatalogoOpt[]>('/catalogos/facilidades'),
+    apiClient.get<ReglaCatalogoOpt[]>('/catalogos/reglas-convivencia'),
+    apiClient.get<PlanAlimenticioOpt[]>('/catalogos/planes-alimenticios'),
+  ]);
+  return {
+    ciudades: Array.isArray(cRes.data) ? cRes.data : [],
+    tipos: Array.isArray(tRes.data) ? tRes.data : [],
+    facilidades: Array.isArray(fRes.data) ? fRes.data : [],
+    reglas: Array.isArray(rRes.data) ? rRes.data : [],
+    planes: Array.isArray(pRes.data) ? pRes.data : [],
+  };
+}
+
+export async function crearAlojamientoAdmin(
+  payload: CrearAlojamientoPayload,
+): Promise<{ mensaje: string; alojamiento: { alojamientoId: number } }> {
+  const { data } = await apiClient.post<{
+    mensaje: string;
+    alojamiento: { alojamientoId: number };
+  }>('/admin/alojamientos', payload, { timeout: TIMEOUT_RESERVA });
+  return data;
+}
+
+export async function agregarFotosAlojamientoAdmin(
+  alojamientoId: number,
+  urls: string[],
+): Promise<void> {
+  await apiClient.post(
+    `/admin/alojamientos/${alojamientoId}/fotos`,
+    { urls },
+    { timeout: TIMEOUT_RESERVA },
+  );
+}
+
+export async function asignarFacilidadesAdmin(
+  alojamientoId: number,
+  facilidadIds: number[],
+): Promise<void> {
+  await apiClient.post(`/admin/alojamientos/${alojamientoId}/facilidades`, {
+    facilidadIds,
+  });
+}
+
+export async function asignarReglasAdmin(
+  alojamientoId: number,
+  reglaIds: number[],
+): Promise<void> {
+  await apiClient.post(`/admin/alojamientos/${alojamientoId}/reglas`, {
+    reglaIds,
+  });
+}
+
+export async function crearProductoHabitacionAdmin(
+  alojamientoId: number,
+  payload: CrearProductoHabitacionPayload,
+): Promise<void> {
+  await apiClient.post(
+    `/admin/alojamientos/${alojamientoId}/productos`,
+    payload,
+    { timeout: TIMEOUT_RESERVA },
+  );
+}
+
+export async function agregarCuentaBancariaAdmin(
+  alojamientoId: number,
+  payload: CrearCuentaBancariaPayload,
+): Promise<unknown> {
+  const { data } = await apiClient.post(
+    `/admin/alojamientos/${alojamientoId}/cuentas-bancarias`,
+    payload,
+  );
+  return data;
+}
+
+export async function configurarContratos5FNAdmin(
+  alojamientoId: number,
+  canalIds: number[],
+  politicaIds: number[],
+): Promise<void> {
+  await apiClient.post(`/admin/alojamientos/${alojamientoId}/contratos-5fn`, {
+    canalIds,
+    politicaIds,
+  });
+}
+
+export async function actualizarAlojamientoAdmin(
+  alojamientoId: number,
+  payload: ActualizarAlojamientoPayload,
+): Promise<unknown> {
+  const { data } = await apiClient.patch(
+    `/admin/alojamientos/${alojamientoId}`,
+    payload,
+    { timeout: TIMEOUT_RESERVA },
+  );
+  return data;
+}
+
+export async function pausarAlojamientoAdmin(
+  alojamientoId: number,
+  motivo = 'Pausado temporalmente por el anfitrión desde app móvil',
+): Promise<{ mensaje?: string; message?: string }> {
+  const { data } = await apiClient.patch<{ mensaje?: string; message?: string }>(
+    `/admin/alojamientos/${alojamientoId}/baja`,
+    { estadoObjetivo: 'PAUSADO', motivo },
+    { timeout: TIMEOUT_RESERVA },
+  );
+  return data;
+}
+
+export async function eliminarAlojamientoDefinitivoAdmin(
+  alojamientoId: number,
+): Promise<{ mensaje?: string; message?: string }> {
+  const { data } = await apiClient.delete<{ mensaje?: string; message?: string }>(
+    `/admin/alojamientos/${alojamientoId}/force`,
+    { timeout: TIMEOUT_RESERVA },
+  );
   return data;
 }
