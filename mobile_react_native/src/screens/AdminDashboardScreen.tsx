@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,7 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AppColors } from '../config';
 import {
@@ -33,6 +33,7 @@ import {
 } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useAdminRealtimeSync } from '../hooks/useAdminRealtimeSync';
 import EditarAlojamientoModal from '../components/EditarAlojamientoModal';
 import HabitacionesLimpiezaModal from '../components/HabitacionesLimpiezaModal';
 import type {
@@ -50,7 +51,9 @@ export default function AdminDashboardScreen({ navigation }: Props) {
   const { usuario, cerrarSesion } = useAuth();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const isFocused = useIsFocused();
   const isSuperadmin = Boolean(usuario?.roles?.includes('SUPERADMIN'));
+  const roomModalPropIdRef = useRef<number | null>(null);
 
   const [tab, setTab] = useState<AdminTab>('recepcion');
   const [cargando, setCargando] = useState(true);
@@ -79,24 +82,50 @@ export default function AdminDashboardScreen({ navigation }: Props) {
   );
   const [sendingCheckin, setSendingCheckin] = useState(false);
 
-  const cargar = useCallback(async () => {
-    setError(null);
+  const cargar = useCallback(
+    async (silencioso = false) => {
+      if (!silencioso) setError(null);
+      try {
+        const [propsRes, ordRes, liqRes] = await Promise.all([
+          getMisAlojamientosAdmin(),
+          getRecepcionOrdenesAdmin(selectedPropId),
+          getLiquidacionesAdmin(selectedPropId),
+        ]);
+        setPropiedades(propsRes);
+        setOrdenes(ordRes);
+        setLiquidaciones(liqRes);
+      } catch (e) {
+        if (!silencioso) setError(mensajeDeError(e));
+      } finally {
+        setCargando(false);
+        setRefrescando(false);
+      }
+    },
+    [selectedPropId],
+  );
+
+  const refrescarHabitacionesSilencioso = useCallback(async (propId: number) => {
     try {
-      const [propsRes, ordRes, liqRes] = await Promise.all([
-        getMisAlojamientosAdmin(),
-        getRecepcionOrdenesAdmin(selectedPropId),
-        getLiquidacionesAdmin(selectedPropId),
-      ]);
-      setPropiedades(propsRes);
-      setOrdenes(ordRes);
-      setLiquidaciones(liqRes);
-    } catch (e) {
-      setError(mensajeDeError(e));
-    } finally {
-      setCargando(false);
-      setRefrescando(false);
+      const res = await getEstadosHabitacionesAdmin(propId);
+      if (roomModalPropIdRef.current === propId) {
+        setRoomStatesProp(res);
+      }
+    } catch {
+      // Ignorar fallo transitorio en actualización silenciosa
     }
-  }, [selectedPropId]);
+  }, []);
+
+  const handleRealtimeSync = useCallback(() => {
+    void cargar(true);
+    if (roomModalPropIdRef.current !== null) {
+      void refrescarHabitacionesSilencioso(roomModalPropIdRef.current);
+    }
+  }, [cargar, refrescarHabitacionesSilencioso]);
+
+  const { realtimeConnected } = useAdminRealtimeSync({
+    enabled: isFocused,
+    onSyncTrigger: handleRealtimeSync,
+  });
 
   useEffect(() => {
     void cargar();
@@ -128,6 +157,7 @@ export default function AdminDashboardScreen({ navigation }: Props) {
   }, [liquidaciones]);
 
   async function abrirHousekeeping(propId: number) {
+    roomModalPropIdRef.current = propId;
     setRoomModalVisible(true);
     setLoadingRooms(true);
     try {
@@ -135,6 +165,7 @@ export default function AdminDashboardScreen({ navigation }: Props) {
       setRoomStatesProp(res);
     } catch (e) {
       Alert.alert('Error', mensajeDeError(e));
+      roomModalPropIdRef.current = null;
       setRoomModalVisible(false);
     } finally {
       setLoadingRooms(false);
@@ -308,9 +339,35 @@ export default function AdminDashboardScreen({ navigation }: Props) {
       {/* Barra superior RBAC + acciones rápidas */}
       <View style={styles.topBar}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.roleTag}>
-            {isSuperadmin ? 'SUPERADMIN EN MODO ANFITRIÓN' : 'ANFITRIÓN (RBAC ADMIN)'}
-          </Text>
+          <View style={styles.roleRow}>
+            <Text style={styles.roleTag}>
+              {isSuperadmin ? 'SUPERADMIN EN MODO ANFITRIÓN' : 'ANFITRIÓN (RBAC ADMIN)'}
+            </Text>
+            <View
+              style={[
+                styles.liveBadge,
+                {
+                  backgroundColor: realtimeConnected ? colors.successBg : colors.surfaceMuted,
+                  borderColor: realtimeConnected ? colors.success : colors.border,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.liveDot,
+                  { backgroundColor: realtimeConnected ? colors.success : colors.secondary },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.liveText,
+                  { color: realtimeConnected ? colors.success : colors.textMuted },
+                ]}
+              >
+                {realtimeConnected ? 'En vivo · Tiempo Real' : 'Sincronizado'}
+              </Text>
+            </View>
+          </View>
           <Text style={styles.userSub} numberOfLines={1}>
             {usuario?.nombre} {usuario?.apellido} · {usuario?.correo}
           </Text>
@@ -702,7 +759,10 @@ export default function AdminDashboardScreen({ navigation }: Props) {
         loading={loadingRooms}
         data={roomStatesProp}
         busyId={busyId}
-        onClose={() => setRoomModalVisible(false)}
+        onClose={() => {
+          roomModalPropIdRef.current = null;
+          setRoomModalVisible(false);
+        }}
         onConfirmLimpieza={(alojamientoId, productoId) => {
           void manejarLimpieza(alojamientoId, productoId, true);
         }}
@@ -809,7 +869,19 @@ const createStyles = (colors: AppColors) =>
       borderColor: colors.border,
       gap: 8,
     },
+    roleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
     roleTag: { fontSize: 11, fontWeight: '800', color: colors.secondary },
+    liveBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      borderRadius: 999,
+      borderWidth: 1,
+    },
+    liveDot: { width: 6, height: 6, borderRadius: 999 },
+    liveText: { fontSize: 10, fontWeight: '700' },
     userSub: { fontSize: 12, color: colors.text, fontWeight: '600', marginTop: 2 },
     topActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
     pillBtn: {

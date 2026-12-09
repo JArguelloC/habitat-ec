@@ -25,6 +25,11 @@
     "plugins": [
       "@react-native-community/datetimepicker",
       "expo-secure-store"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "8e79f163-0fc9-4a0a-b411-91b7dfc1d27a"
+      }
+    }
   }
 }
